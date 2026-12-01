@@ -1,6 +1,33 @@
 # Events and Workshops: implementation plan
 
-Plan for building [events-and-workshops-api.md](events-and-workshops-api.md) inside the existing `app/Organization` module. Progress: steps 1 (permissions) and 2 (data) are done and the full suite passed (550 tests). Step 3 (listing and showing events) is done (571 tests passed). Step 4 (creating, editing and deleting events) is done and tested (617 tests passed). Step 5 (event images) is done and tested (650 tests passed). Step 6 (workshops) is done and tested (691 tests passed).
+Plan, and record of what was built, for [events-and-workshops-api.md](events-and-workshops-api.md) inside the existing `app/Organization` module. The API spec describes the endpoints; this document describes how they are built and how the work went.
+
+## Progress
+
+Steps 1 to 6 are implemented, tested and committed. Step 7 (documentation) is written, verified against the code and the full suite has been run, but the documents are not yet committed.
+
+| Step | What | Status | Commit | Full suite after |
+| --- | --- | --- | --- | --- |
+| 1 | Permissions | Done, tested, committed | `ee8d3d9` | 542 passed |
+| 2 | Data: tables, models, factories | Done, tested, committed | `ee8d3d9` | 550 passed |
+| 3 | Events: list and show | Done, tested, committed | `ee8d3d9` | 571 passed |
+| 4 | Events: create, edit, delete | Done, tested, committed | `ee8d3d9` | 617 passed |
+| 5 | Events: image upload, replace, delete | Done, tested, committed | `546203b` | 650 passed |
+| 6 | Workshops | Done, tested, committed | `2a53d7a` | 691 passed |
+| 7 | Documentation and final checks | Verified and tested, documents **uncommitted** | none yet | 691 passed |
+
+Steps 1 to 4 share one commit because they were committed together after review.
+
+All test runs were against a throwaway PostgreSQL server (port 55432, database `pivot_scratch`), never against a real local, staging or production database. All commits are local and have not been pushed.
+
+**Step 7**
+
+- Done: the API spec was checked against the code and rewritten to match (numeric IDs, required timezone, UTC storage, shared list behaviour, permissions by role, status table, image handling, error table, what is not built). This plan was brought up to date.
+- Done: the route table was checked against the application. All 12 routes are registered with the sign-in, dashboard and tenant middleware.
+- Done: the order of checks was verified in the framework and application code, and observed on a real run of the API (about 40 requests across the roles, organizations and states). Validation does run before the permission check. The observed results are in the spec's "Order of checks" section.
+- Done: that run found two errors in the first draft of the spec, now corrected: an admin of only a suspended or expired organization gets "You do not have access to the Organization Dashboard." rather than "This organization is suspended."; and a missing token returns "Unauthenticated." The suspended and expired messages appear only for an admin who can still use another active organization.
+- Done: final full-suite run after the documents were written, 691 passed with 3812 assertions. No code or tests changed in Step 7, so this matches the result after Step 6.
+- Not done: the documents are not committed.
 
 ## Scope
 
@@ -9,7 +36,7 @@ Plan for building [events-and-workshops-api.md](events-and-workshops-api.md) ins
 **Not in scope:**
 
 - Member registration, member-facing endpoints and member notifications. The spec defines no way for a member to see or join a record (see [Deferred](#deferred)).
-- The existing app-wide `events` table, its API (`GET events`) and its admin panel. These stay unchanged.
+- The existing app-wide `events` table, its API (`GET events`) and its admin panel. These stay unchanged, and no file of that feature was touched.
 
 ## Requirements
 
@@ -21,146 +48,149 @@ Plan for building [events-and-workshops-api.md](events-and-workshops-api.md) ins
 
 ## Confirmed decisions
 
-All ten recommendations are accepted.
-
 | # | Question | Decision |
 | --- | --- | --- |
-| 1 | The spec says `id` is a UUID, but organization IDs and routes are numeric. | Use numeric IDs and correct the spec. |
+| 1 | The spec said `id` is a UUID, but organization IDs and routes are numeric. | Use numeric IDs. The spec is corrected. |
 | 2 | Reuse the existing `events` table? | No. Add `organization_events` and `organization_workshops`. |
-| 3 | Can a cancelled record go back to `draft`? The spec only forbids `published`. | No. `cancelled` is final, otherwise draft is a way back to published. |
+| 3 | Can a cancelled record go back to `draft`? | No. `cancelled` is final, otherwise draft is a way back to published. |
 | 4 | Can a published record go back to `draft`? | No. Cancel or delete it instead. |
 | 5 | Can a record be created as `cancelled`? | No. Create accepts `draft` or `published`. |
 | 6 | Can a draft whose `starts_at` has passed be published? | No. Return `422`. |
 | 7 | "Every record needs an image", but the image is uploaded after create. Must publishing require one? | No. The API does not enforce it. |
 | 8 | Can the image of an ended record be replaced? | No. Return `409`, the same as edit. |
 | 9 | Can an ended record be deleted? | Yes. |
-| 10 | Which roles get the new permissions? | Owner and Admin get all four. Pivot Support gets the two view permissions. Analyst and Member get none. |
+| 10 | Which roles get the new permissions? | Owner and Admin get all four. Pivot Super Admin gets all. Pivot Support gets the two view permissions. Analyst and Member get none. |
+| 11 | Must dates include a timezone? | Yes. `Z` or an offset is required, and values without one are rejected. Dates are converted to UTC. |
+| 12 | Can an admin end a running record early? | Yes, by moving `ends_at` to a past time that is still after `starts_at`. The record is then ended and locked (`409` on edits). |
+| 13 | Single records inside `data`? | Yes, as the spec says. The app turns wrapping off globally, so events and workshops turn it back on for their own resources. |
 
 ## Design
 
 ### Data
 
-Two tables with the same shared columns.
+Two tables with the same shared columns, created by `2026_12_01_000001_create_organization_events_table` and `2026_12_01_000002_create_organization_workshops_table`.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | bigint | |
-| `organization_id` | foreign key | indexed |
+| `organization_id` | foreign key | cascades on delete |
 | `title` | string(120) | |
 | `description` | text | |
-| `format` | string | enum cast |
+| `format` | string(20) | enum cast |
 | `location` | string, nullable | |
 | `meeting_url` | string(2048), nullable | |
-| `starts_at`, `ends_at` | datetime | stored in UTC |
-| `capacity` | unsigned integer, nullable | not null for workshops |
+| `starts_at`, `ends_at` | timestamp | stored in UTC, to the second |
+| `capacity` | unsigned integer | nullable for events, required for workshops |
 | `image_path` | string, nullable | `image_url` is built from this |
-| `status` | string | enum cast |
-| `created_by` | foreign key to users, nullable | set null if the user is deleted |
-| `created_at`, `updated_at` | datetime | |
+| `status` | string(20) | enum cast |
+| `created_by` | foreign key to users, nullable | set to null if the user is deleted |
+| `created_at`, `updated_at` | timestamp | |
 
 - Events add `category`. Workshops add `facilitator_name`.
-- Index `(organization_id, status, starts_at)` and `(organization_id, ends_at)`.
-- `registered_count` is **not** a column yet. The resource returns `0` from one model method, which registration can replace later.
+- Indexes: `(organization_id, status, starts_at)` and `(organization_id, ends_at)`.
+- The database has no check constraints. The allowed values of `format`, `status` and `category` and the capacity limits are enforced by the application.
+- `registered_count` is **not** a column. The resource returns `0` from one model method, `registeredCount()`, which a registrations table can back later.
 
 ### Dates and timezones
 
-- The application timezone is already `UTC`. Input with an offset is converted to UTC before validation against `now` and before saving.
-- Responses return ISO 8601 UTC strings. The dashboard converts them using the organization's `timezone`, which the organization endpoint already returns.
-- Any text the server writes for people, such as future notifications, formats dates in the organization's `timezone`.
-- Tests use an organization with a non-UTC timezone and input with an offset.
+- The application timezone is `UTC`.
+- Input must be ISO 8601 with a timezone (`Z` or an offset), with optional fractional seconds. It is converted to UTC before it is checked against the current time and before it is saved, and fractions are dropped.
+- Responses return UTC, for example `2027-01-15T10:00:00.000000Z`. The dashboard converts them using the organization's `timezone`, which `GET /organizations/{organization}` already returns.
+- Any text the server writes for people in future, such as notifications, should format dates in the organization's `timezone`.
 
 ### Code layout
 
-All paths are under `app/Organization`.
+All paths are under `app/Organization`. Shared code is written once and used by both types.
 
-| Layer | New files |
-| --- | --- |
-| Migrations | one per table |
-| Enums | `ActivityFormat`, `ActivityStatus`, `EventCategory` |
-| Models | `OrganizationEvent`, `OrganizationWorkshop`, with shared casts and scopes in `Concerns` |
-| Factories | one per model |
-| Repositories | one per model, plus interfaces bound in `OrganizationServiceProvider` |
-| Services | `OrganizationEventService`, `OrganizationWorkshopService`, with the shared rules in one base class |
-| Requests | list, store and update for each, plus one shared image request |
-| Resources | `OrganizationEventResource`, `OrganizationWorkshopResource` |
-| Controllers | `OrganizationEventController`, `OrganizationWorkshopController` |
+| Layer | Shared | Events | Workshops |
+| --- | --- | --- | --- |
+| Migrations | | one table | one table |
+| Enums | `ActivityFormat`, `ActivityStatus`, `ActivityTimeframe` | `EventCategory` | |
+| Models | `Concerns/IsOrganizationActivity` (casts, relations, scopes, `registeredCount()`) | `OrganizationEvent` | `OrganizationWorkshop` |
+| Factories | `Database/Factories/Concerns/HasActivityStates` | `OrganizationEventFactory` | `OrganizationWorkshopFactory` |
+| Repositories | `OrganizationActivityRepository` and its interface (list, create, lock, save, delete, image path) | `OrganizationEventRepository` and interface | `OrganizationWorkshopRepository` and interface |
+| Services | `OrganizationActivityService` (list, show, create, edit, delete, replace image), `OrganizationActivityRules` (cross-field rules and date handling), `OrganizationActivityImageStorage` | `OrganizationEventService` | `OrganizationWorkshopService` |
+| Requests | `ListOrganizationActivitiesRequest`, `StoreOrganizationActivityRequest`, `UploadOrganizationActivityImageRequest`, `Concerns/IsPartialActivityUpdate` | `StoreOrganizationEventRequest`, `UpdateOrganizationEventRequest` | `StoreOrganizationWorkshopRequest`, `UpdateOrganizationWorkshopRequest` |
+| Resources | `OrganizationActivityResource` | `OrganizationEventResource` | `OrganizationWorkshopResource` |
+| Controllers | | `OrganizationEventController` | `OrganizationWorkshopController` |
 
-Files to change:
+Existing files that were changed:
 
-- `Routes/api.php`: add the routes inside the existing `organizations/{organization}` group, and add `event` and `workshop` to its numeric `where` list.
-- `Models/Organization.php`: add `events()` and `workshops()`. These names let `scopeBindings()` return `404` for another organization's record.
+- `Routes/api.php`: the routes inside the `organizations/{organization}` group, and `event` and `workshop` in its numeric `where` list.
+- `Models/Organization.php`: `events()` and `workshops()`. These names let `scopeBindings()` return `404` for another organization's record.
 - `Enums/OrganizationPermission.php`: four cases, with group, label, description and denied message.
-- `Enums/OrganizationPermissionGroup.php`: add `EVENTS` and `WORKSHOPS`.
-- `Enums/OrganizationRole.php`, `Enums/PivotRole.php`: grant the permissions (decision 10).
+- `Enums/OrganizationPermissionGroup.php`: `EVENTS` and `WORKSHOPS`.
+- `Enums/OrganizationRole.php`, `Enums/PivotRole.php`: the grants (decision 10).
 - `Policies/OrganizationPolicy.php`: `viewEvents`, `manageEvents`, `viewWorkshops`, `manageWorkshops`.
-- `Enums/AuditAction.php`: the eight actions in the spec.
+- `Enums/AuditAction.php`: the eight actions.
 - `OrganizationServiceProvider.php`: repository bindings and morph map entries (`organization_event`, `organization_workshop`).
-- `Exceptions/OrganizationActionException.php`: ended record and invalid status change.
+- `Exceptions/OrganizationActionException.php`: ended record, invalid status change, image not saved.
 - `Exceptions/OrganizationApiExceptionRenderer.php`: "Event not found." and "Workshop not found."
 - `Http/Requests/Concerns/HasOrganizationValidationMessages.php`: readable names and messages for the new fields.
+- `Docs/B2_Roles_Tenant_Isolation_and_Audit.md`: the permission matrix and policy list.
 
 ### Rules that need care
 
-**Validation on `PATCH`.** Check the record as it will be after the change, not only the fields sent. For example, changing `format` to `hybrid` must fail if the record has no `meeting_url`.
+**Validation.** Field rules (type, length, enum, `https`, date format) are in the requests. Rules that depend on several fields live in one place, `OrganizationActivityRules`, which create uses on the submitted values and edit uses on the record as it will be after the change, while the row is locked.
 
 | Rule | Behaviour |
 | --- | --- |
-| `format` is `online` | store `location` as null |
-| `format` is `in_person` | store `meeting_url` as null |
+| `format` is `online` | `location` is saved as null |
+| `format` is `in_person` | `meeting_url` is saved as null |
 | `meeting_url` | `https` only |
 | `starts_at` | must be in the future on create, and on edit only when it changes |
-| `ends_at` | after the resulting `starts_at` |
-| Dates with an offset | convert to UTC before saving |
-| `capacity` | 1 to 10000, never below `registered_count` |
+| `ends_at` | after the resulting `starts_at`. May be moved into the past on edit (decision 12) |
+| Dates | timezone required, converted to UTC |
+| `capacity` | 1 to 10000, never below `registered_count`. Required for workshops |
 | Read-only fields in the body | ignored |
 
 **Status changes**
 
 | From | To `draft` | To `published` | To `cancelled` |
 | --- | --- | --- | --- |
-| `draft` | allowed | allowed if `starts_at` is in the future | allowed |
+| `draft` | allowed | allowed if `starts_at` is in the future (`422`) | allowed |
 | `published` | `409` | allowed (no change) | allowed |
 | `cancelled` | `409` | `409` | allowed (no change) |
 
 A cancelled record can still have its other fields edited until it ends.
 
-**Ended records.** If `ends_at` is now or earlier, edit and image upload return `409`.
+**Ended records.** If `ends_at` is now or earlier, edit and image upload return `409`. The check is repeated under the row lock, so a record that ends during the request is also refused.
 
-**Lists**
+**Lists.** One request class and one query serve both types.
 
 - Filters: `status`, `when`, `search`, `page`, `per_page` (default 25, max 100).
-- `when=upcoming` means `ends_at` is after now, sorted by `starts_at` ascending.
-- `when=past` is the rest, sorted by `starts_at` descending.
-- Without `when`, sort by `starts_at` descending.
-- `search` matches `title`, ignoring case, with `%` and `_` treated as plain text.
-- Add `id` as a second sort key so pages stay stable.
-- Load `created_by` with the list to avoid one query per row.
+- `when=upcoming` means `ends_at` is after now, sorted by `starts_at` ascending. Otherwise, including `when=past`, the sort is `starts_at` descending. `id` is the second sort key in the same direction.
+- `search` matches `title` ignoring case, with `%` and `_` treated as plain text.
+- The creator is loaded with the list, to avoid one query per row.
 
 **Images**
 
-- `image`: required, JPG, PNG or WebP, up to 5 MB.
-- Store on the `public` disk under `organizations/{organization}/events` or `/workshops`, with a generated file name.
+- `image`: required, JPG, JPEG, PNG or WebP, up to 5 MB, judged by file contents.
+- Stored on the `public` disk under `organizations/{organization}/events` or `/workshops`, with a generated file name.
 
 Files cannot be part of a database transaction, so the order is chosen so that the worst outcome is an unused file, never a broken image.
 
 | Step that fails | Replace | Delete |
 | --- | --- | --- |
-| Saving the new file | Return `500`. Record and old image unchanged. | Not applicable |
+| Saving the new file | `500`. Record and old image unchanged. | Not applicable |
 | Database change or audit entry | Transaction rolls back and the new file is removed. Old image unchanged. | Transaction rolls back. Record and image unchanged. |
 | Removing the old file afterwards | Request succeeds. The failure is logged. | Request succeeds. The failure is logged. |
 
-- The `public` disk is set not to throw, so check the return value of every store and delete call.
-- Lock the row (`lockForUpdate`) while replacing or deleting, so two uploads cannot lose track of a file.
-- Remove old files only after the transaction has committed.
-- An unused file can remain if the removal fails or the process stops midway. There is no cleanup job in this phase.
+- The `public` disk is set not to throw, so the result of every store and delete call is checked.
+- The row is locked while replacing or deleting, so two uploads cannot lose track of a file.
+- Old files are removed only after the transaction has committed.
+- If the record cannot be checked after a failed commit (for example the connection dropped), the new file is kept rather than risk a missing file.
+- Only paths under `organizations/` can be deleted.
+- An unused file can remain if a removal fails or the process stops midway. There is no cleanup job in this phase.
 
 **Delete.** With no registrations yet, every delete is immediate and returns `204`. The "cancel and notify first" path is added with registration.
 
 **Audit**
 
-- Write each entry in the same transaction as the change, with `title` in the metadata.
+- Each entry is written in the same transaction as the change, with `title` in the metadata.
+- An edit also records the `changed` field names. An edit that changes nothing writes nothing.
 - A change to `cancelled` writes `.cancelled` instead of `.updated`.
-- An image upload writes `.updated`.
+- An image upload writes `.updated` with `changed` set to `["image_path"]`.
 
 ### Room for the next phase
 
@@ -174,39 +204,44 @@ Nothing for registration or notifications is built now. These choices keep it ad
 
 ### Existing app-wide events
 
-No changes to the `events` table, `App\Models\Event`, its controllers, service, repository, resource, requests, views or routes. New classes, tables and storage folders are all prefixed or scoped to organizations. Before release, check that `git diff` shows none of those files and that `GET /api/v1/events` behaves as before.
+No changes to the `events` table, `App\Models\Event`, its controllers, service, repository, resource, requests, views or routes. New classes, tables and storage folders are all prefixed or scoped to organizations. Every commit was checked to confirm none of those files appears in it. This was a file check only: that feature has no automated tests, and its endpoint was not called.
 
 ## Build steps
 
-Each step ends with its tests passing.
+Each step ended with its tests passing.
 
-1. **Permissions.** Enum cases, groups, role grants, policy methods. Update the permission matrix and catalog tests.
+1. **Permissions.** Enum cases, groups, role grants, policy methods. Permission matrix and catalog tests updated.
 2. **Data.** Enums, migrations, models, factories, organization relations.
 3. **Events: read.** Repository, resource, list request, `index` and `show`, routes.
 4. **Events: write.** Store and update requests, service rules, create, edit, delete, audit actions.
 5. **Events: image.** Upload, replace and delete-with-record.
-6. **Workshops.** Repeat steps 3 to 5 on the shared base, adding `facilitator_name` and required `capacity`.
-7. **Finish.** Full test suite, route list check, update the API spec with the confirmed decisions.
+6. **Workshops.** Steps 3 to 5 repeated on the shared base, adding `facilitator_name` and required `capacity`.
+7. **Finish.** Update the API spec and this plan; check the route list; run a final full suite. The documents and route check are done. The final suite run and the commit are outstanding.
 
 ## Tests
 
-New feature tests in `tests/Feature/Organization`, one file for events and one for workshops, with `Storage::fake('public')` and frozen time.
+New feature tests are in `tests/Feature/Organization`, using a faked `public` disk and fixed time where it matters.
 
-- **Access:** `401` without a token; `403` for each role lacking the permission; `404` for another organization's record; suspended organization and expired contract are blocked.
-- **Validation:** every field rule, each `format` combination on create and on `PATCH`, non-`https` URL, date order.
-- **Rules:** every cell of the status table, `409` on ended records, unchanged past `starts_at` accepted.
-- **Lists:** each filter, sort order, pagination `meta`, `per_page` above 100 rejected.
-- **Images:** wrong type, over 5 MB, replacing deletes the old file, deleting the record deletes the file, and each failure row in the images table.
-- **Dates:** offset input is stored as UTC.
-- **Audit:** one correct entry per change, none when a request fails.
+| File | Covers |
+| --- | --- |
+| `OrganizationActivityDataTest` | Casts, relations, upcoming and past scopes, status rules |
+| `OrganizationEventReadTest` | Access, tenant isolation, response fields, filters, sort, search, pagination |
+| `OrganizationEventWriteTest` | Create, edit, delete, validation, status changes, ended and early-ended records, audit entries, dates with an offset stored as UTC |
+| `OrganizationEventImageTest` | Upload types and limits, hostile names, replacement, ended records, storage and database failures, deletion with the record |
+| `OrganizationWorkshopTest` | What is specific to workshops: routes, permissions, required capacity and facilitator, audit names, the workshops image folder, plus the shared behaviour end to end |
+
+Existing tests were updated for the new permissions (`PermissionMatrixTest`, `RolePermissionCatalogTest`) and for the two extra tables with a foreign key to organizations (`OrganizationIdConversionTest`).
+
+Not covered by an automated test: the final dashboard integration, behaviour against the real storage disk, and two requests changing the same record at the same moment (the row lock is in place but only exercised by single requests).
 
 ## Release
 
 - Confirm which database is connected and get approval before running tests or migrations.
-- Take a backup, then run the two migrations. They only add tables.
+- The two migrations have so far only been run against throwaway test databases. Take a backup, then run them. They only add tables.
 - Check that `php artisan storage:link` has been run on the server and that `APP_URL` is the public address, or `image_url` will not load.
 - Check that PHP `upload_max_filesize` and `post_max_size`, and the web server body limit, allow more than 5 MB.
 - Rebuild the route cache if the server uses one.
+- Tell the dashboard team that dates must include a timezone and that single records are inside `data`.
 
 ## Deferred
 
