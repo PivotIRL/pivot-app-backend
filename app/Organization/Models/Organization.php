@@ -138,4 +138,14 @@ class Organization extends Model
     {
         return $this->hasMany(OrganizationHrMetric::class);
     }
+
+    public function notices(): HasMany
+    {
+        return $this->hasMany(OrganizationNotice::class);
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(OrganizationEvent::class);
+    }
 }

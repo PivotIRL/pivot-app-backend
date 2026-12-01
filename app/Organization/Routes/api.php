@@ -7,8 +7,12 @@ use App\Organization\Http\Controllers\OrganizationControlController;
 use App\Organization\Http\Controllers\OrganizationController;
 use App\Organization\Http\Controllers\OrganizationDashboardAuthController;
 use App\Organization\Http\Controllers\OrganizationDomainController;
+use App\Organization\Http\Controllers\OrganizationEventController;
+use App\Organization\Http\Controllers\OrganizationHubController;
 use App\Organization\Http\Controllers\OrganizationInvitationController;
 use App\Organization\Http\Controllers\OrganizationMemberController;
+use App\Organization\Http\Controllers\OrganizationNoticeController;
+use App\Organization\Http\Controllers\OrganizationReportController;
 use App\Organization\Http\Controllers\OrganizationRoleController;
 use App\Organization\Http\Controllers\PermissionCatalogController;
 use App\Organization\Http\Controllers\RedemptionCodeController;
@@ -66,6 +70,9 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             'membership' => $id,
             'invitation' => $id,
             'roleAssignment' => $id,
+            'notice' => $id,
+            'event' => $id,
+            'baseline' => $id,
         ])
         ->scopeBindings()
         ->name('organizations.')
@@ -105,6 +112,23 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             // Audit history
             Route::get('audit-logs', [OrganizationAuditLogController::class, 'index'])->name('audit-logs.index');
 
+            // Notices & Events (Organization Hub)
+            Route::get('notices', [OrganizationNoticeController::class, 'index'])->name('notices.index');
+            Route::post('notices', [OrganizationNoticeController::class, 'store'])->name('notices.store');
+            Route::match(['put', 'patch'], 'notices/{notice}', [OrganizationNoticeController::class, 'update'])->name('notices.update');
+            Route::delete('notices/{notice}', [OrganizationNoticeController::class, 'destroy'])->name('notices.destroy');
+
+            Route::get('events', [OrganizationEventController::class, 'index'])->name('events.index');
+            Route::post('events', [OrganizationEventController::class, 'store'])->name('events.store');
+            Route::match(['put', 'patch'], 'events/{event}', [OrganizationEventController::class, 'update'])->name('events.update');
+            Route::delete('events/{event}', [OrganizationEventController::class, 'destroy'])->name('events.destroy');
+
+            // Privacy-safe Aggregate Reports (B8)
+            Route::get('reports/summary', [OrganizationReportController::class, 'summary'])->name('reports.summary');
+            Route::get('reports/export', [OrganizationReportController::class, 'exportCsv'])->name('reports.export');
+            Route::post('reports/baseline', [OrganizationReportController::class, 'storeBaseline'])->name('reports.baseline.store');
+            Route::post('reports/baseline/{baseline}/lock', [OrganizationReportController::class, 'lockBaseline'])->name('reports.baseline.lock');
+
             // 2. Pivot staff administration of one organization.
             Route::post('suspend', [OrganizationControlController::class, 'suspend'])->name('suspend');
             Route::post('reactivate', [OrganizationControlController::class, 'reactivate'])->name('reactivate');
@@ -133,12 +157,19 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
 Route::middleware(['organization.auth:sanctum', 'organization.user'])
     ->prefix('organization')
     ->name('organization.')
-    ->group(function () {
+    ->group(function () use ($id) {
         Route::post('join/work-email', [CorporateJoinController::class, 'workEmail'])->name('join.work-email');
         Route::post('join/code', [CorporateJoinController::class, 'redeemCode'])->name('join.code');
         Route::post('invitations/accept', [CorporateJoinController::class, 'acceptInvitation'])
             ->middleware('throttle:organization-invitation-accept')
             ->name('invitations.accept');
+        Route::get('hub', [OrganizationHubController::class, 'show'])->name('hub.show');
+        Route::post('notices/{notice}/read', [OrganizationHubController::class, 'markNoticeRead'])
+            ->where('notice', $id)
+            ->name('notices.read');
+        Route::post('events/{event}/rsvp', [OrganizationHubController::class, 'toggleEventRsvp'])
+            ->where('event', $id)
+            ->name('events.rsvp');
     });
 
 // Public: the invited person may not have an account yet.
