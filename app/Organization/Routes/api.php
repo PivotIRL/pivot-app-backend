@@ -7,6 +7,7 @@ use App\Organization\Http\Controllers\OrganizationControlController;
 use App\Organization\Http\Controllers\OrganizationController;
 use App\Organization\Http\Controllers\OrganizationDashboardAuthController;
 use App\Organization\Http\Controllers\OrganizationDomainController;
+use App\Organization\Http\Controllers\OrganizationEventController;
 use App\Organization\Http\Controllers\OrganizationInvitationController;
 use App\Organization\Http\Controllers\OrganizationMemberController;
 use App\Organization\Http\Controllers\OrganizationRoleController;
@@ -66,6 +67,7 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             'membership' => $id,
             'invitation' => $id,
             'roleAssignment' => $id,
+            'event' => $id,
         ])
         ->scopeBindings()
         ->name('organizations.')
@@ -101,6 +103,13 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::get('roles', [OrganizationRoleController::class, 'index'])->name('roles.index');
             Route::post('roles', [OrganizationRoleController::class, 'store'])->name('roles.store');
             Route::delete('roles/{roleAssignment}', [OrganizationRoleController::class, 'destroy'])->name('roles.destroy');
+
+            // Events
+            Route::get('events', [OrganizationEventController::class, 'index'])->name('events.index');
+            Route::get('events/{event}', [OrganizationEventController::class, 'show'])->name('events.show');
+            Route::post('events', [OrganizationEventController::class, 'store'])->name('events.store');
+            Route::patch('events/{event}', [OrganizationEventController::class, 'update'])->name('events.update');
+            Route::delete('events/{event}', [OrganizationEventController::class, 'destroy'])->name('events.destroy');
 
             // Audit history
             Route::get('audit-logs', [OrganizationAuditLogController::class, 'index'])->name('audit-logs.index');

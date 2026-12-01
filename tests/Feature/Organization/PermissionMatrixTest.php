@@ -23,7 +23,8 @@ class PermissionMatrixTest extends TestCase
     private const ORG_ADMINISTRATION = [
         P::ORGANIZATION_VIEW, P::ORGANIZATION_UPDATE_SETTINGS, P::MEMBERS_VIEW, P::MEMBERS_MANAGE,
         P::INVITATIONS_MANAGE, P::DOMAINS_MANAGE, P::CODES_MANAGE, P::ROLES_VIEW, P::ROLES_MANAGE,
-        P::REPORTS_VIEW, P::AUDIT_LOGS_VIEW,
+        P::REPORTS_VIEW, P::AUDIT_LOGS_VIEW, P::EVENTS_VIEW, P::EVENTS_MANAGE, P::WORKSHOPS_VIEW,
+        P::WORKSHOPS_MANAGE,
     ];
 
     public static function organizationRoleMatrix(): array
@@ -42,7 +43,8 @@ class PermissionMatrixTest extends TestCase
             'super admin' => [PivotRole::PIVOT_SUPER_ADMIN, P::cases()],
             'support' => [PivotRole::PIVOT_SUPPORT, [
                 P::ORGANIZATIONS_VIEW_ANY, P::ORGANIZATION_VIEW, P::MEMBERS_VIEW, P::MEMBERS_MANAGE,
-                P::INVITATIONS_MANAGE, P::ROLES_VIEW, P::REPORTS_VIEW, P::AUDIT_LOGS_VIEW,
+                P::INVITATIONS_MANAGE, P::ROLES_VIEW, P::REPORTS_VIEW, P::AUDIT_LOGS_VIEW, P::EVENTS_VIEW,
+                P::WORKSHOPS_VIEW,
             ]],
         ];
     }

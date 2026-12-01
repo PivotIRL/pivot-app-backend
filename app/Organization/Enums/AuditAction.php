@@ -47,6 +47,11 @@ enum AuditAction: string
 
     case SEATS_RECONCILED = 'organization.seats_reconciled';
 
+    case ORGANIZATION_EVENT_CREATED = 'organization_event.created';
+    case ORGANIZATION_EVENT_UPDATED = 'organization_event.updated';
+    case ORGANIZATION_EVENT_CANCELLED = 'organization_event.cancelled';
+    case ORGANIZATION_EVENT_DELETED = 'organization_event.deleted';
+
     case TENANT_ACCESS_DENIED = 'tenant.access_denied';
 
     case DASHBOARD_LOGIN = 'organization_dashboard.login';

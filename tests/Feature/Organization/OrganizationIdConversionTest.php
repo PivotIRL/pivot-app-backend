@@ -48,7 +48,7 @@ class OrganizationIdConversionTest extends TestCase
         $this->assertSame('bigint', $this->idType());
 
         $fks = DB::scalar("SELECT COUNT(*) FROM pg_constraint WHERE contype = 'f' AND confrelid = 'organizations'::regclass AND convalidated");
-        $this->assertSame(15, (int) $fks);
+        $this->assertSame(17, (int) $fks);
 
         foreach ([
             'organization_role_assignments_active_unique',

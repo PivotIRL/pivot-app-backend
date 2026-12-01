@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationContract;
 use App\Organization\Models\OrganizationDomain;
+use App\Organization\Models\OrganizationEvent;
 use App\Organization\Models\OrganizationInvitation;
 use App\Organization\Models\OrganizationMembership;
 use App\Organization\Models\OrganizationRedemptionCode;
@@ -45,6 +46,7 @@ final class OrganizationApiExceptionRenderer
         Organization::class => 'Organization',
         OrganizationContract::class => 'Contract',
         OrganizationDomain::class => 'Domain',
+        OrganizationEvent::class => 'Event',
         OrganizationInvitation::class => 'Invitation',
         OrganizationMembership::class => 'Membership',
         OrganizationRedemptionCode::class => 'Redemption code',
