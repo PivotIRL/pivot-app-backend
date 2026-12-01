@@ -45,6 +45,11 @@ Schedule::command('notifications:send-global')->everyMinute()->withoutOverlappin
 Schedule::job(new ExpireOrganizationContracts)->daily();
 Schedule::job(new ActivateOrganizationContracts)->daily();
 Schedule::job(new ReconcileOrganizationSeats)->daily();
+// iOS first-time downloads. Apple's reports use Pacific Time and are generally ready by 08:00.
+Schedule::command('downloads:fetch')
+    ->timezone('America/Los_Angeles')
+    ->dailyAt('10:00')
+    ->withoutOverlapping();
 
 Artisan::command('membership:cancel-lifetime-renewals', function () {
     \Illuminate\Support\Facades\DB::table('lifetime_renewal_cancellations as c')

@@ -98,6 +98,11 @@
     </div>
 </div>
 
+{{-- iOS App Store --}}
+<div class="grid grid-cols-4 dash-mb">
+    @include('admin.partials.ios-downloads-card')
+</div>
+
 {{-- ══════════════════════════════════════════════════════════════════════
      ROW 2 — Secondary KPI Cards
 ══════════════════════════════════════════════════════════════════════ --}}

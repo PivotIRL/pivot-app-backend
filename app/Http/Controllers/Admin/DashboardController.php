@@ -18,6 +18,7 @@ use App\Models\GroupChallengeParticipant;
 use App\Models\Invitation;
 use App\Models\AppUsageLogs;
 use App\Models\AppUninstall;
+use App\Models\AppDownload;
 use Illuminate\Support\Facades\DB;
 use App\Services\SubscriptionService;
 
@@ -123,7 +124,11 @@ class DashboardController extends Controller
             ->limit(7)
             ->get();
 
+        // ── iOS Downloads (local table only) ───────────────────────────────
+        $iosDownloads = AppDownload::dashboardSummary();
+
         return view('admin.dashboard', compact(
+            'iosDownloads',
             'totalUsers',
             'activeUsers',
             'newUsersThisMonth',

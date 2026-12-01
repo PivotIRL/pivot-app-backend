@@ -55,6 +55,26 @@ return [
         'client_id' => env('APPLE_CLIENT_ID'),
     ],
 
+    // App Store Connect API (Sales Reports). Separate from Sign in with Apple above.
+    'app_store_connect' => [
+        'url' => env('APP_STORE_CONNECT_URL') ?: 'https://api.appstoreconnect.apple.com',
+        'key_id' => env('APP_STORE_CONNECT_KEY_ID'),
+        'issuer_id' => env('APP_STORE_CONNECT_ISSUER_ID'),
+        'vendor_number' => env('APP_STORE_CONNECT_VENDOR_NUMBER'),
+        'app_id' => env('APP_STORE_CONNECT_APP_ID'),
+        'key_path' => (function () {
+            $path = env('APP_STORE_CONNECT_KEY_PATH');
+
+            if (! $path) {
+                return storage_path('app/private/apple/AuthKey_'.env('APP_STORE_CONNECT_KEY_ID').'.p8');
+            }
+
+            $isAbsolute = str_starts_with($path, '/') || preg_match('/^[A-Za-z]:[\\\\\/]/', $path);
+
+            return $isAbsolute ? $path : base_path($path);
+        })(),
+    ],
+
     'firebase' => [
         'project_id' => env('FIREBASE_PROJECT_ID'),
         'credentials' => (function () {
