@@ -77,6 +77,11 @@ class OrganizationActionException extends HttpException
         return new self(409, "This {$type} has ended and can no longer be edited.");
     }
 
+    public static function imageNotStored(): self
+    {
+        return new self(500, 'The image could not be saved. Please try again.');
+    }
+
     public static function invalidActivityStatusChange(string $type, ActivityStatus $from, ActivityStatus $to): self
     {
         return new self(409, "A {$from->value} {$type} cannot be changed to {$to->value}.");

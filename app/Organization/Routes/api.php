@@ -110,6 +110,7 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::post('events', [OrganizationEventController::class, 'store'])->name('events.store');
             Route::patch('events/{event}', [OrganizationEventController::class, 'update'])->name('events.update');
             Route::delete('events/{event}', [OrganizationEventController::class, 'destroy'])->name('events.destroy');
+            Route::post('events/{event}/image', [OrganizationEventController::class, 'uploadImage'])->name('events.image');
 
             // Audit history
             Route::get('audit-logs', [OrganizationAuditLogController::class, 'index'])->name('audit-logs.index');

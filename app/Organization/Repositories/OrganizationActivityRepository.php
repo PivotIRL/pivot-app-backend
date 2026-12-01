@@ -52,6 +52,11 @@ abstract class OrganizationActivityRepository implements OrganizationActivityRep
         $record->save();
     }
 
+    public function imagePathOf(Model $record): ?string
+    {
+        return $record->newQuery()->whereKey($record->getKey())->value('image_path');
+    }
+
     public function delete(Model $record): void
     {
         $record->delete();

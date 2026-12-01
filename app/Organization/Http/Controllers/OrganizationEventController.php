@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Organization\Http\Requests\ListOrganizationActivitiesRequest;
 use App\Organization\Http\Requests\StoreOrganizationEventRequest;
 use App\Organization\Http\Requests\UpdateOrganizationEventRequest;
+use App\Organization\Http\Requests\UploadOrganizationActivityImageRequest;
 use App\Organization\Http\Resources\OrganizationEventResource;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationEvent;
@@ -62,6 +63,18 @@ class OrganizationEventController extends Controller
 
         return OrganizationEventResource::make(
             $this->events->update($organization, $event, $request->attributesToSave(), $request->user())
+        );
+    }
+
+    public function uploadImage(
+        UploadOrganizationActivityImageRequest $request,
+        Organization $organization,
+        OrganizationEvent $event,
+    ): OrganizationEventResource {
+        Gate::authorize('manageEvents', $organization);
+
+        return OrganizationEventResource::make(
+            $this->events->replaceImage($organization, $event, $request->image(), $request->user())
         );
     }
 

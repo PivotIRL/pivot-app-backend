@@ -12,8 +12,10 @@ use App\Organization\Models\Organization;
 use App\Organization\Repositories\Contracts\OrganizationActivityRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Behaviour shared by organization events and workshops. Every change locks the row and writes its
@@ -24,6 +26,7 @@ abstract class OrganizationActivityService
     public function __construct(
         protected OrganizationActivityRepositoryInterface $records,
         protected AuditLogger $audit,
+        protected OrganizationActivityImageStorage $images,
     ) {}
 
     /** "event" or "workshop", used in error messages. */
@@ -100,14 +103,80 @@ abstract class OrganizationActivityService
         });
     }
 
+    /**
+     * Files cannot join a database transaction, so the order keeps the worst outcome to an unused
+     * file: save the new file, change the row, and only then remove the old file. If anything before
+     * the row is committed fails, the new file is removed and the record keeps its old image.
+     */
+    public function replaceImage(Organization $organization, Model $record, UploadedFile $image, User $actor): Model
+    {
+        // Cheap early check so an ended record never gets a file written. Repeated under the lock below.
+        if ($record->hasEnded()) {
+            throw OrganizationActionException::activityEnded($this->type());
+        }
+
+        $path = $this->images->store($organization, $this->type().'s', $image);
+
+        try {
+            [$saved, $previous] = DB::transaction(function () use ($organization, $record, $path, $actor) {
+                $locked = $this->records->lock($record);
+
+                if ($locked->hasEnded()) {
+                    throw OrganizationActionException::activityEnded($this->type());
+                }
+
+                $previous = $locked->image_path;
+                $locked->image_path = $path;
+                $this->records->save($locked);
+
+                $this->recordChange('updated', $organization, $locked, $actor, ['changed' => ['image_path']]);
+
+                return [$locked, $previous];
+            });
+        } catch (Throwable $e) {
+            $this->discardIfUnused($record, $path);
+
+            throw $e;
+        }
+
+        // The row is committed, so the old file is no longer referenced. A failure here only logs.
+        $this->images->delete($previous);
+
+        return $this->show($saved);
+    }
+
     public function delete(Organization $organization, Model $record, User $actor): void
     {
-        DB::transaction(function () use ($organization, $record, $actor) {
+        $image = null;
+
+        DB::transaction(function () use ($organization, $record, $actor, &$image) {
             $record = $this->records->lock($record);
+            $image = $record->image_path;
 
             $this->records->delete($record);
             $this->recordChange('deleted', $organization, $record, $actor);
         });
+
+        // Only after the row is gone. If the transaction failed, the record and its image both remain.
+        $this->images->delete($image);
+    }
+
+    /**
+     * Removes a newly stored file that no record points at. If the record cannot be checked, for example
+     * because the connection dropped while committing, the file is kept: an unused file is harmless,
+     * a record pointing at a missing file is not.
+     */
+    private function discardIfUnused(Model $record, string $path): void
+    {
+        try {
+            $current = $this->records->imagePathOf($record);
+        } catch (Throwable) {
+            return;
+        }
+
+        if ($current !== $path) {
+            $this->images->delete($path);
+        }
     }
 
     /** Checks the record as it will be saved. */

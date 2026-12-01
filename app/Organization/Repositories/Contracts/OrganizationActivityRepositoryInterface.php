@@ -28,5 +28,8 @@ interface OrganizationActivityRepositoryInterface
 
     public function save(Model $record): void;
 
+    /** The image path as currently saved, read fresh. Null when there is no image or no such record. */
+    public function imagePathOf(Model $record): ?string;
+
     public function delete(Model $record): void;
 }

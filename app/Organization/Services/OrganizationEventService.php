@@ -7,9 +7,12 @@ use App\Organization\Repositories\Contracts\OrganizationEventRepositoryInterface
 
 class OrganizationEventService extends OrganizationActivityService
 {
-    public function __construct(OrganizationEventRepositoryInterface $events, AuditLogger $audit)
-    {
-        parent::__construct($events, $audit);
+    public function __construct(
+        OrganizationEventRepositoryInterface $events,
+        AuditLogger $audit,
+        OrganizationActivityImageStorage $images,
+    ) {
+        parent::__construct($events, $audit, $images);
     }
 
     protected function type(): string
