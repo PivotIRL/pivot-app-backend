@@ -24,6 +24,7 @@ trait HasOrganizationValidationMessages
             'ends_at' => 'end date',
             'entitlements.*.value_json' => 'entitlement value',
             'expires_at' => 'expiry date',
+            'facilitator_name' => 'facilitator name',
             'expires_in_days' => 'expiry period in days',
             'from' => 'from date',
             'include_subdomains' => 'include subdomains option',

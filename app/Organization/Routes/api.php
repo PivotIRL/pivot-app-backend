@@ -13,6 +13,7 @@ use App\Organization\Http\Controllers\OrganizationMemberController;
 use App\Organization\Http\Controllers\OrganizationRoleController;
 use App\Organization\Http\Controllers\PermissionCatalogController;
 use App\Organization\Http\Controllers\RedemptionCodeController;
+use App\Organization\Http\Controllers\OrganizationWorkshopController;
 use App\Organization\Http\Controllers\RoleCatalogController;
 use Illuminate\Support\Facades\Route;
 
@@ -68,6 +69,7 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             'invitation' => $id,
             'roleAssignment' => $id,
             'event' => $id,
+            'workshop' => $id,
         ])
         ->scopeBindings()
         ->name('organizations.')
@@ -111,6 +113,14 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::patch('events/{event}', [OrganizationEventController::class, 'update'])->name('events.update');
             Route::delete('events/{event}', [OrganizationEventController::class, 'destroy'])->name('events.destroy');
             Route::post('events/{event}/image', [OrganizationEventController::class, 'uploadImage'])->name('events.image');
+
+            // Workshops
+            Route::get('workshops', [OrganizationWorkshopController::class, 'index'])->name('workshops.index');
+            Route::get('workshops/{workshop}', [OrganizationWorkshopController::class, 'show'])->name('workshops.show');
+            Route::post('workshops', [OrganizationWorkshopController::class, 'store'])->name('workshops.store');
+            Route::patch('workshops/{workshop}', [OrganizationWorkshopController::class, 'update'])->name('workshops.update');
+            Route::delete('workshops/{workshop}', [OrganizationWorkshopController::class, 'destroy'])->name('workshops.destroy');
+            Route::post('workshops/{workshop}/image', [OrganizationWorkshopController::class, 'uploadImage'])->name('workshops.image');
 
             // Audit history
             Route::get('audit-logs', [OrganizationAuditLogController::class, 'index'])->name('audit-logs.index');

@@ -11,6 +11,7 @@ use App\Organization\Models\OrganizationInvitation;
 use App\Organization\Models\OrganizationMembership;
 use App\Organization\Models\OrganizationRedemptionCode;
 use App\Organization\Models\OrganizationRoleAssignment;
+use App\Organization\Models\OrganizationWorkshop;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -51,6 +52,7 @@ final class OrganizationApiExceptionRenderer
         OrganizationMembership::class => 'Membership',
         OrganizationRedemptionCode::class => 'Redemption code',
         OrganizationRoleAssignment::class => 'Role assignment',
+        OrganizationWorkshop::class => 'Workshop',
         User::class => 'User',
     ];
 

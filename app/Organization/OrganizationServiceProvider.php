@@ -32,11 +32,13 @@ use App\Organization\Repositories\Contracts\OrganizationRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationRoleAssignmentRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationDomainRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationEventRepositoryInterface;
+use App\Organization\Repositories\Contracts\OrganizationWorkshopRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationRedemptionCodeRepositoryInterface;
 use App\Organization\Repositories\OrganizationAuditLogRepository;
 use App\Organization\Repositories\OrganizationDashboardAccountRepository;
 use App\Organization\Repositories\OrganizationDomainRepository;
 use App\Organization\Repositories\OrganizationEventRepository;
+use App\Organization\Repositories\OrganizationWorkshopRepository;
 use App\Organization\Repositories\OrganizationInvitationRepository;
 use App\Organization\Repositories\OrganizationMembershipRepository;
 use App\Organization\Repositories\OrganizationRedemptionCodeRepository;
@@ -65,6 +67,7 @@ class OrganizationServiceProvider extends ServiceProvider
         $this->app->bind(OrganizationInvitationRepositoryInterface::class, OrganizationInvitationRepository::class);
         $this->app->bind(OrganizationDashboardAccountRepositoryInterface::class, OrganizationDashboardAccountRepository::class);
         $this->app->bind(OrganizationEventRepositoryInterface::class, OrganizationEventRepository::class);
+        $this->app->bind(OrganizationWorkshopRepositoryInterface::class, OrganizationWorkshopRepository::class);
     }
 
     public function boot(): void

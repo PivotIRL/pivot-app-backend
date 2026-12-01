@@ -1,6 +1,6 @@
 # Events and Workshops: implementation plan
 
-Plan for building [events-and-workshops-api.md](events-and-workshops-api.md) inside the existing `app/Organization` module. Progress: steps 1 (permissions) and 2 (data) are done and the full suite passed (550 tests). Step 3 (listing and showing events) is done (571 tests passed). Step 4 (creating, editing and deleting events) is done and tested (617 tests passed).
+Plan for building [events-and-workshops-api.md](events-and-workshops-api.md) inside the existing `app/Organization` module. Progress: steps 1 (permissions) and 2 (data) are done and the full suite passed (550 tests). Step 3 (listing and showing events) is done (571 tests passed). Step 4 (creating, editing and deleting events) is done and tested (617 tests passed). Step 5 (event images) is done and tested (650 tests passed). Step 6 (workshops) is done and tested (691 tests passed).
 
 ## Scope
 
