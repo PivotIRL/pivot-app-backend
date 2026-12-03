@@ -43,6 +43,10 @@ Route::prefix('organization/auth')
         Route::post('login', 'login')->middleware('throttle:organization-dashboard-login')->name('login');
         Route::post('forgot-password', 'forgotPassword')->middleware('throttle:organization-dashboard-forgot-password')->name('forgot-password');
         Route::post('reset-password', 'resetPassword')->middleware('throttle:organization-dashboard-reset-password')->name('reset-password');
+
+        // Password reset with an emailed 6-digit code. The link-based endpoints above are unchanged.
+        Route::post('password-reset/request', 'requestResetCode')->middleware('throttle:organization-dashboard-reset-code-request')->name('password-reset.request');
+        Route::post('password-reset/confirm', 'confirmResetCode')->middleware('throttle:organization-dashboard-reset-code-confirm')->name('password-reset.confirm');
     });
 
 Route::middleware(['organization.auth:organization-dashboard', 'organization.dashboard'])->group(function () use ($id) {

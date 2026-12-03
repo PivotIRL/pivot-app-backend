@@ -30,4 +30,11 @@ class OrganizationDashboardAuthException extends HttpException
     {
         return new self(422, 'This password link is invalid or has expired.');
     }
+
+    // Same response for an unknown, disabled or pending-setup account, and for a missing, wrong, expired,
+    // used or locked code.
+    public static function invalidResetCode(): self
+    {
+        return new self(422, 'This reset code is invalid or has expired. Request a new code.');
+    }
 }

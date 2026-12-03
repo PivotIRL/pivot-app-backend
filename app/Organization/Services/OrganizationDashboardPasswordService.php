@@ -7,6 +7,7 @@ use App\Organization\Exceptions\OrganizationDashboardAuthException;
 use App\Organization\Mail\OrganizationDashboardPasswordMail;
 use App\Organization\Models\OrganizationDashboardAccount;
 use App\Organization\Repositories\Contracts\OrganizationDashboardAccountRepositoryInterface;
+use App\Organization\Repositories\Contracts\OrganizationDashboardResetCodeRepositoryInterface;
 use Illuminate\Contracts\Auth\PasswordBroker;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -28,6 +29,7 @@ class OrganizationDashboardPasswordService
     public function __construct(
         protected OrganizationDashboardAccountRepositoryInterface $accounts,
         protected AuditLogger $audit,
+        protected OrganizationDashboardResetCodeRepositoryInterface $resetCodes,
     ) {}
 
     /**
@@ -83,6 +85,9 @@ class OrganizationDashboardPasswordService
                 DB::transaction(function () use ($account, $password, $isSetup) {
                     $this->accounts->setPassword($account, $password);
                     $this->accounts->revokeTokens($account);
+
+                    // A password set by link also cancels any emailed reset code.
+                    $this->resetCodes->deleteForAccount($account->id);
 
                     $this->audit->record(
                         action: $isSetup ? AuditAction::DASHBOARD_PASSWORD_SET : AuditAction::DASHBOARD_PASSWORD_RESET,

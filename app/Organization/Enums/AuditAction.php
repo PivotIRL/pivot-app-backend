@@ -63,4 +63,6 @@ enum AuditAction: string
     case DASHBOARD_LOGOUT = 'organization_dashboard.logout';
     case DASHBOARD_PASSWORD_SET = 'organization_dashboard.password_set';
     case DASHBOARD_PASSWORD_RESET = 'organization_dashboard.password_reset';
+    case DASHBOARD_RESET_CODE_SENT = 'organization_dashboard.reset_code_sent';
+    case DASHBOARD_RESET_CODE_LOCKED = 'organization_dashboard.reset_code_locked';
 }
