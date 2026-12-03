@@ -40,16 +40,16 @@ Events share one table, one model and the RSVP table with the member Hub (`GET /
 | `status` | `published` |
 | `capacity` | `null` |
 
-- `title` is up to 180 characters, `meeting_url` is any valid URL, and `starts_at` and `ends_at` are any date the server can read (without a timezone they are read as UTC). Dates are stored in UTC.
+- `title` is up to 180 characters, `meeting_url` is any valid URL up to 500 characters (the Hub's column length), and `starts_at` and `ends_at` are any date the server can read (without a timezone they are read as UTC). Dates are stored in UTC.
 - `ends_at` cannot be before `starts_at`.
 - Sending `status` (`draft` or `published`) opts in to the stricter rule that the start must be in the future. Sending `format` opts in to its place rules: a location for `in_person` and `hybrid`, a link for `online` and `hybrid`.
 - A start in the past is accepted when no `status` is sent, as the Hub always allowed.
 
-**Edit.** Any subset of fields. On the Hub's fields nothing changed, and they stay editable after the event has ended. `ends_at: null` restores the one hour default. The newer fields follow the rules in this document: `status`, `format`, `category` and `capacity` cannot change once the event has ended (`409`), status changes follow the table below, the end must stay after the start, and `capacity` cannot go below the RSVPs.
+**Edit.** Any subset of fields. On the Hub's fields nothing changed, and they stay editable after the event has ended. `ends_at` can still be `null`, meaning no end, as before. The newer fields follow the rules in this document: `status`, `format`, `category` and `capacity` cannot change once the event has ended (`409`), status changes follow the table below, the end must stay after the start, and `capacity` cannot go below the RSVPs.
 
 **Visibility.** Members see an event in the Hub only while `is_active` is `true` **and** `status` is `published`, and can RSVP only to those. A draft or cancelled event is hidden whatever `is_active` says.
 
-**Existing events.** The migration keeps every existing row, its `is_active` value and its RSVPs. Existing rows become `published` (so they stay visible exactly as before), `category` `other`, `format` from their location and link, and `ends_at` one hour after the start where it was empty.
+**Existing events.** The migration keeps every existing row, its `is_active` value and its RSVPs. Existing rows become `published` (so they stay visible exactly as before), `category` `other`, and `format` from their location and link. Their `ends_at` is not changed: an event with no end keeps none.
 
 ## What is the difference
 

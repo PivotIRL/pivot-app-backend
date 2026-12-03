@@ -80,11 +80,6 @@ class OrganizationEventService extends OrganizationActivityService
             $from = $record->status;
             $record->fill($data);
 
-            // An event cannot have no end any more. Clearing it restores the default of one hour after the start.
-            if ($record->ends_at === null) {
-                $record->ends_at = $record->starts_at->addHour();
-            }
-
             if (! $from->canChangeTo($record->status)) {
                 throw OrganizationActionException::invalidActivityStatusChange($this->type(), $from, $record->status);
             }
@@ -117,7 +112,7 @@ class OrganizationEventService extends OrganizationActivityService
             $errors = OrganizationActivityRules::errors($record->format, $record->location, $record->meeting_url, null, null, false);
         }
 
-        if ((array_key_exists('starts_at', $data) || array_key_exists('ends_at', $data)) && $record->ends_at->lte($record->starts_at)) {
+        if ((array_key_exists('starts_at', $data) || array_key_exists('ends_at', $data)) && $record->ends_at?->lte($record->starts_at)) {
             $errors['ends_at'] = 'The end date must be after the start date.';
         }
 

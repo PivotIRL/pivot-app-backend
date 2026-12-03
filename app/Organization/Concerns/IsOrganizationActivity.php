@@ -64,7 +64,7 @@ trait IsOrganizationActivity
 
     public function hasEnded(): bool
     {
-        // Events created through the Organization Hub could have no end; the migration fills those in.
+        // Events created through the Organization Hub can have no end (NULL). They are treated as not ended.
         return $this->ends_at !== null && $this->ends_at->lte(now());
     }
 

@@ -68,7 +68,7 @@ final class OrganizationEventInput
             'title' => [...$required, 'string', 'max:180'],
             'description' => ['nullable', 'string', 'max:5000'],
             'location' => ['nullable', 'string', 'max:255'],
-            'meeting_url' => ['nullable', 'url', 'max:2048'],
+            'meeting_url' => ['nullable', 'url', 'max:500'],
             'starts_at' => [...$required, 'date'],
             'ends_at' => $create ? ['nullable', 'date', 'after_or_equal:starts_at'] : ['nullable', 'date'],
             'is_active' => ['sometimes', 'boolean'],

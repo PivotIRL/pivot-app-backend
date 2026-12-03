@@ -68,17 +68,22 @@ All test runs were against a throwaway PostgreSQL server (port 55432, database `
 
 ### Data
 
-Two tables with the same shared columns, created by `2026_12_01_000001_create_organization_events_table` and `2026_12_01_000002_create_organization_workshops_table`.
+Two tables with the same shared columns:
+
+- `organization_events` already exists. The Organization Hub migration `2026_11_29_000001_create_organization_hub_tables` creates it (with its RSVP table). The migration `2026_12_01_000001_extend_organization_events_table` only adds the five missing columns to it: `category`, `format`, `capacity`, `image_path` and `status`. Every other event column below comes from the Hub migration.
+- `organization_workshops` is new, created by `2026_12_01_000002_create_organization_workshops_table`.
+
+Where the two differ, the table says so.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | bigint | |
 | `organization_id` | foreign key | cascades on delete |
-| `title` | string(120) | |
+| `title` | events: string(180). Workshops: string(120) | |
 | `description` | text | |
 | `format` | string(20) | enum cast |
 | `location` | string, nullable | |
-| `meeting_url` | string(2048), nullable | |
+| `meeting_url` | events: string(500), nullable. Workshops: string(2048), nullable | |
 | `starts_at`, `ends_at` | timestamp | stored in UTC, to the second |
 | `capacity` | unsigned integer | nullable for events, required for workshops |
 | `image_path` | string, nullable | `image_url` is built from this |
@@ -87,7 +92,7 @@ Two tables with the same shared columns, created by `2026_12_01_000001_create_or
 | `created_at`, `updated_at` | timestamp | |
 
 - Events add `category`. Workshops add `facilitator_name`.
-- Indexes: `(organization_id, status, starts_at)` and `(organization_id, ends_at)`.
+- Indexes: the extend migration adds no index to `organization_events`, which keeps only the Hub's `(organization_id, is_active, starts_at)` index. The workshops table has its own indexes on `(organization_id, status, starts_at)` and `(organization_id, ends_at)`.
 - The database has no check constraints. The allowed values of `format`, `status` and `category` and the capacity limits are enforced by the application.
 - `registered_count` is **not** a column. The resource returns `0` from one model method, `registeredCount()`, which a registrations table can back later.
 
@@ -240,9 +245,9 @@ Not covered by an automated test: the final dashboard integration, behaviour aga
 
 | Topic | Decision |
 | --- | --- |
-| Table | Keep the Hub's `2026_11_29` create migration untouched. This work's own create-table migration became `2026_12_01_000001_extend_organization_events_table`, which adds columns and backfills. Workshops keep their own new table. |
+| Table | Keep the Hub's `2026_11_29` create migration untouched. This work's own create-table migration became `2026_12_01_000001_extend_organization_events_table`, which adds the five columns (and fills `format` for existing rows) without changing any existing column or value. Workshops keep their own new table. |
 | `is_active` | Kept. It is still the Hub's visibility switch. Members see an event while `is_active` and `status = published`. |
-| Existing rows | Become `published`, category `other`, format guessed from location and link, empty `ends_at` set to start plus one hour. RSVPs are untouched. |
+| Existing rows | Become `published`, category `other`, format guessed from location and link. Their other values are not changed: an event with no `ends_at` keeps none, which the code treats as an event that has not ended. New events created without an `ends_at` default to one hour after the start. RSVPs are untouched. |
 | API contract | Events keep the Hub contract (permissions, string IDs, unpaginated list, `200` delete, minimal create body with defaults). Newer fields, a show route and an image route are additions. Workshops are unchanged. |
 | Hub payload | `toApiArray()` is unchanged, so the mobile Hub response is exactly as before. The dashboard uses `toDashboardArray()` (Hub fields first, then the new ones). |
 | `registered_count` | The RSVP count, through the existing `registeredCount()` method. Capacity is not enforced when members RSVP yet. |

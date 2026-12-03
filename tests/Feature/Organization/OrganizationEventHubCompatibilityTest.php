@@ -159,8 +159,12 @@ class OrganizationEventHubCompatibilityTest extends TestCase
         $this->assertSame('online', $rows[$online]->format);
         $this->assertSame('in_person', $rows[$place]->format);
         $this->assertSame('in_person', $rows[$none]->format);
-        $this->assertSame('2026-12-10 11:00:00', $rows[$online]->ends_at);
+
+        // Existing Hub data is not changed: a missing end stays missing, and an end that was set stays as it was.
+        $this->assertNull($rows[$online]->ends_at);
+        $this->assertNull($rows[$none]->ends_at);
         $this->assertSame('2026-12-10 12:00:00', $rows[$both]->ends_at);
+        $this->assertSame('2026-12-10 11:00:00', $rows[$place]->ends_at);
 
         foreach ($rows as $stored) {
             $this->assertSame('published', $stored->status);
