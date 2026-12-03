@@ -4,7 +4,7 @@ Plan, and record of what was built, for [events-and-workshops-api.md](events-and
 
 ## Progress
 
-Steps 1 to 6 are implemented, tested and committed. Step 7 (documentation) is written, verified against the code and the full suite has been run, but the documents are not yet committed.
+Steps 1 to 6 are implemented, tested and committed. Step 7 (documentation) is written, verified against the code, tested and committed. All seven steps are pushed to GitHub.
 
 | Step | What | Status | Commit | Full suite after |
 | --- | --- | --- | --- | --- |
@@ -14,11 +14,11 @@ Steps 1 to 6 are implemented, tested and committed. Step 7 (documentation) is wr
 | 4 | Events: create, edit, delete | Done, tested, committed | `ee8d3d9` | 617 passed |
 | 5 | Events: image upload, replace, delete | Done, tested, committed | `546203b` | 650 passed |
 | 6 | Workshops | Done, tested, committed | `2a53d7a` | 691 passed |
-| 7 | Documentation and final checks | Verified and tested, documents **uncommitted** | none yet | 691 passed |
+| 7 | Documentation and final checks | Done, verified, tested, committed and pushed | `b2ecbe9` | 691 passed |
 
 Steps 1 to 4 share one commit because they were committed together after review.
 
-All test runs were against a throwaway PostgreSQL server (port 55432, database `pivot_scratch`), never against a real local, staging or production database. All commits are local and have not been pushed.
+All test runs were against a throwaway PostgreSQL server (port 55432, database `pivot_scratch`), never against a real local, staging or production database. All commits (`ee8d3d9`, `546203b`, `2a53d7a`, `b2ecbe9`) have been pushed to `feature/organization-dashboard-improvements` on GitHub.
 
 **Step 7**
 
@@ -27,7 +27,7 @@ All test runs were against a throwaway PostgreSQL server (port 55432, database `
 - Done: the order of checks was verified in the framework and application code, and observed on a real run of the API (about 40 requests across the roles, organizations and states). Validation does run before the permission check. The observed results are in the spec's "Order of checks" section.
 - Done: that run found two errors in the first draft of the spec, now corrected: an admin of only a suspended or expired organization gets "You do not have access to the Organization Dashboard." rather than "This organization is suspended."; and a missing token returns "Unauthenticated." The suspended and expired messages appear only for an admin who can still use another active organization.
 - Done: final full-suite run after the documents were written, 691 passed with 3812 assertions. No code or tests changed in Step 7, so this matches the result after Step 6.
-- Not done: the documents are not committed.
+- Done: the documents were committed as `b2ecbe9` and pushed to GitHub.
 
 ## Scope
 
@@ -216,7 +216,7 @@ Each step ended with its tests passing.
 4. **Events: write.** Store and update requests, service rules, create, edit, delete, audit actions.
 5. **Events: image.** Upload, replace and delete-with-record.
 6. **Workshops.** Steps 3 to 5 repeated on the shared base, adding `facilitator_name` and required `capacity`.
-7. **Finish.** Update the API spec and this plan; check the route list; run a final full suite. The documents and route check are done. The final suite run and the commit are outstanding.
+7. **Finish.** Update the API spec and this plan; check the route list; run a final full suite. The documents, route check, final suite run and commit (`b2ecbe9`) are done and pushed.
 
 ## Tests
 
