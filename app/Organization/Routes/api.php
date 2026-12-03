@@ -16,6 +16,7 @@ use App\Organization\Http\Controllers\OrganizationReportController;
 use App\Organization\Http\Controllers\OrganizationRoleController;
 use App\Organization\Http\Controllers\PermissionCatalogController;
 use App\Organization\Http\Controllers\RedemptionCodeController;
+use App\Organization\Http\Controllers\OrganizationWorkshopController;
 use App\Organization\Http\Controllers\RoleCatalogController;
 use Illuminate\Support\Facades\Route;
 
@@ -72,6 +73,7 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             'roleAssignment' => $id,
             'notice' => $id,
             'event' => $id,
+            'workshop' => $id,
             'baseline' => $id,
         ])
         ->scopeBindings()
@@ -109,19 +111,31 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::post('roles', [OrganizationRoleController::class, 'store'])->name('roles.store');
             Route::delete('roles/{roleAssignment}', [OrganizationRoleController::class, 'destroy'])->name('roles.destroy');
 
+            // Events. Contract kept from the Organization Hub (list: view, writes: updateSettings), with extra
+            // fields, a show route and an image route added. Members see published events through the Hub.
+            Route::get('events', [OrganizationEventController::class, 'index'])->name('events.index');
+            Route::get('events/{event}', [OrganizationEventController::class, 'show'])->name('events.show');
+            Route::post('events', [OrganizationEventController::class, 'store'])->name('events.store');
+            Route::match(['put', 'patch'], 'events/{event}', [OrganizationEventController::class, 'update'])->name('events.update');
+            Route::delete('events/{event}', [OrganizationEventController::class, 'destroy'])->name('events.destroy');
+            Route::post('events/{event}/image', [OrganizationEventController::class, 'uploadImage'])->name('events.image');
+
+            // Workshops
+            Route::get('workshops', [OrganizationWorkshopController::class, 'index'])->name('workshops.index');
+            Route::get('workshops/{workshop}', [OrganizationWorkshopController::class, 'show'])->name('workshops.show');
+            Route::post('workshops', [OrganizationWorkshopController::class, 'store'])->name('workshops.store');
+            Route::patch('workshops/{workshop}', [OrganizationWorkshopController::class, 'update'])->name('workshops.update');
+            Route::delete('workshops/{workshop}', [OrganizationWorkshopController::class, 'destroy'])->name('workshops.destroy');
+            Route::post('workshops/{workshop}/image', [OrganizationWorkshopController::class, 'uploadImage'])->name('workshops.image');
+
             // Audit history
             Route::get('audit-logs', [OrganizationAuditLogController::class, 'index'])->name('audit-logs.index');
 
-            // Notices & Events (Organization Hub)
+            // Notices (Organization Hub)
             Route::get('notices', [OrganizationNoticeController::class, 'index'])->name('notices.index');
             Route::post('notices', [OrganizationNoticeController::class, 'store'])->name('notices.store');
             Route::match(['put', 'patch'], 'notices/{notice}', [OrganizationNoticeController::class, 'update'])->name('notices.update');
             Route::delete('notices/{notice}', [OrganizationNoticeController::class, 'destroy'])->name('notices.destroy');
-
-            Route::get('events', [OrganizationEventController::class, 'index'])->name('events.index');
-            Route::post('events', [OrganizationEventController::class, 'store'])->name('events.store');
-            Route::match(['put', 'patch'], 'events/{event}', [OrganizationEventController::class, 'update'])->name('events.update');
-            Route::delete('events/{event}', [OrganizationEventController::class, 'destroy'])->name('events.destroy');
 
             // Privacy-safe Aggregate Reports (B8)
             Route::get('reports/summary', [OrganizationReportController::class, 'summary'])->name('reports.summary');

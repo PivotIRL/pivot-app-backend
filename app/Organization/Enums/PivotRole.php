@@ -29,6 +29,8 @@ enum PivotRole: string
                 Permission::MEMBERS_MANAGE,
                 Permission::INVITATIONS_MANAGE,
                 Permission::ROLES_VIEW,
+                Permission::EVENTS_VIEW,
+                Permission::WORKSHOPS_VIEW,
                 Permission::REPORTS_VIEW,
                 Permission::AUDIT_LOGS_VIEW,
             ],

@@ -99,6 +99,16 @@ class Organization extends Model
         return $this->hasMany(OrganizationInvitation::class);
     }
 
+    public function events(): HasMany
+    {
+        return $this->hasMany(OrganizationEvent::class);
+    }
+
+    public function workshops(): HasMany
+    {
+        return $this->hasMany(OrganizationWorkshop::class);
+    }
+
     public function auditLogs(): HasMany
     {
         return $this->hasMany(OrganizationAuditLog::class);
@@ -142,10 +152,5 @@ class Organization extends Model
     public function notices(): HasMany
     {
         return $this->hasMany(OrganizationNotice::class);
-    }
-
-    public function events(): HasMany
-    {
-        return $this->hasMany(OrganizationEvent::class);
     }
 }

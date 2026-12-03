@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Organization\Enums\MembershipStatus;
 use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Models\Organization;
+use App\Organization\Enums\ActivityStatus;
 use App\Organization\Models\OrganizationEvent;
 use App\Organization\Models\OrganizationMembership;
 use App\Organization\Models\OrganizationNotice;
@@ -45,6 +46,7 @@ class OrganizationHubController extends Controller
 
         $events = $organization->events()
             ->where('is_active', true)
+            ->where('status', ActivityStatus::PUBLISHED->value)
             ->where(fn ($q) => $q->where('starts_at', '>=', $now->copy()->subHours(2))
                 ->orWhere(fn ($inner) => $inner->whereNotNull('ends_at')->where('ends_at', '>=', $now)))
             ->orderBy('starts_at')
@@ -88,7 +90,7 @@ class OrganizationHubController extends Controller
         $user = $request->user();
         $organization = $this->activeOrganizationFor($user->id);
 
-        if (! $organization || (int) $event->organization_id !== (int) $organization->id || ! $event->is_active) {
+        if (! $organization || (int) $event->organization_id !== (int) $organization->id || ! $event->isVisibleToMembers()) {
             abort(404);
         }
 

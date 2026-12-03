@@ -220,6 +220,8 @@ class RolePermissionCatalogTest extends TestCase
         $this->assertSame('contracts', $permissions['organization.contract.manage']['group']);
         $this->assertSame('reports', $permissions['reports.view']['group']);
         $this->assertSame('audit_logs', $permissions['audit_logs.view']['group']);
+        $this->assertSame('events', $permissions['events.manage']['group']);
+        $this->assertSame('workshops', $permissions['workshops.view']['group']);
         $this->assertSame('settings', $permissions['organization.settings.update']['group']);
         $this->assertSame('pivot', $permissions['organization.create']['scope']);
     }

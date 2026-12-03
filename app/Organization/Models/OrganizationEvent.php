@@ -2,44 +2,56 @@
 
 namespace App\Organization\Models;
 
-use App\Models\User;
+use App\Organization\Concerns\IsOrganizationActivity;
+use App\Organization\Database\Factories\OrganizationEventFactory;
+use App\Organization\Enums\ActivityStatus;
+use App\Organization\Enums\EventCategory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
+/**
+ * An organization event. One model and one table serve the Organization Hub (members see published events and
+ * RSVP) and the dashboard (admins manage them, including status, category, format, capacity and an image).
+ *
+ * is_active is the Hub's original visibility switch and is kept. Members see an event only while it is active
+ * and published.
+ */
 class OrganizationEvent extends Model
 {
-    protected $fillable = [
-        'organization_id',
-        'title',
-        'description',
-        'location',
-        'meeting_url',
-        'starts_at',
-        'ends_at',
-        'is_active',
-        'created_by',
-    ];
+    use HasFactory, IsOrganizationActivity;
+
+    // Shared attributes are added by IsOrganizationActivity.
+    protected $fillable = ['category', 'is_active'];
 
     protected function casts(): array
     {
         return [
-            'starts_at' => 'datetime',
-            'ends_at' => 'datetime',
+            'category' => EventCategory::class,
             'is_active' => 'boolean',
         ];
     }
 
-    public function organization(): BelongsTo
+    protected static function newFactory(): OrganizationEventFactory
     {
-        return $this->belongsTo(Organization::class);
+        return OrganizationEventFactory::new();
     }
 
-    public function creator(): BelongsTo
+    /** Active and published: what members of the organization can see and RSVP to. */
+    public function isVisibleToMembers(): bool
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->is_active && $this->status === ActivityStatus::PUBLISHED;
     }
 
+    /** Number of RSVPs. Uses the rsvp_count attribute when a list query has already loaded it. */
+    public function registeredCount(): int
+    {
+        return (int) ($this->attributes['rsvp_count']
+            ?? DB::table('organization_event_rsvps')->where('event_id', $this->id)->count());
+    }
+
+    /** The Hub's original payload. The mobile Hub response must stay exactly this shape. */
     public function toApiArray(?bool $isRsvped = null, ?int $rsvpCount = null): array
     {
         $payload = [
@@ -63,6 +75,25 @@ class OrganizationEvent extends Model
         }
 
         return $payload;
+    }
+
+    /** The dashboard payload: everything in the Hub payload, with the newer fields added after it. */
+    public function toDashboardArray(): array
+    {
+        $count = $this->registeredCount();
+
+        return [
+            ...$this->toApiArray(rsvpCount: $count),
+            'category' => $this->category->value,
+            'format' => $this->format->value,
+            'capacity' => $this->capacity,
+            'image_url' => $this->image_path ? Storage::disk('public')->url($this->image_path) : null,
+            'status' => $this->status->value,
+            'registered_count' => $count,
+            // Null once the creating user has been deleted.
+            'created_by' => $this->creator ? ['id' => (int) $this->creator->id, 'name' => $this->creator->name] : null,
+            'updated_at' => $this->updated_at?->utc()->toISOString(),
+        ];
     }
 
     public function toggleRsvpFor(int $userId): bool
