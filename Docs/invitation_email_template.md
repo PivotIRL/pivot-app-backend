@@ -7,6 +7,8 @@
 
 Both emails say the password can be changed later. This document holds the Blade templates, the values the backend passes in, the settings in `.env`, and how the password is created and sent.
 
+**Status:** the **dashboard email is implemented and sent** (section 10). The **app email is built but not sent**: Pivot never creates app accounts for organizations. Members join with the Pivot app account they already have (invitation, work email or code), so there is no new app password to send, and sending one would replace the password they use today.
+
 Both use the same look as the reset code email in [forget_password_email_template.md](forget_password_email_template.md): same card, colors, header, footer and brand font, Bricolage Grotesque, for every line including the password.
 
 ---
@@ -17,7 +19,7 @@ The rule already exists in the code: `OrganizationRole::isAdministrative()` is `
 
 | Role | `isAdministrative()` | Email | Password it sets | Signs in to |
 |---|---|---|---|---|
-| `ORG_MEMBER` | `false` | App email | `users.password` (the Pivot app account) | Pivot mobile app |
+| `ORG_MEMBER` | `false` | App email (built, **not sent**) | None: members keep their existing `users.password` | Pivot mobile app |
 | `ORG_ANALYST` | `true` | Dashboard email | `organization_dashboard_accounts.password` | Organization Dashboard |
 | `ORG_ADMIN` | `true` | Dashboard email | `organization_dashboard_accounts.password` | Organization Dashboard |
 | `ORG_OWNER` | `true` | Dashboard email | `organization_dashboard_accounts.password` | Organization Dashboard |
@@ -26,12 +28,12 @@ The app password and the dashboard password are separate. Setting one never chan
 
 ### When to send
 
-| Email | Send when | Never send when |
+| Email | Sent when | Never sent when |
 |---|---|---|
-| App email | The backend has just created a **new** Pivot user for this member | The person already had a Pivot app account. Sending would replace the password they use today |
-| Dashboard email | The person's dashboard account has no password yet (`! $account->hasPassword()`), or an admin asks to send the details again | The account already has a password and nobody asked to resend |
+| App email | Not sent (see Status above) | Always: members keep the app password they already have |
+| Dashboard email | An `ORG_OWNER`, `ORG_ADMIN` or `ORG_ANALYST` role is assigned, or an invitation for one is accepted, and the person's dashboard account has no password yet and is not disabled | The account already has a password, or is disabled. Pivot staff roles and the provisioning command send the setup link instead |
 
-The caller checks these rules before calling the service in section 10.
+The provisioning service checks these rules (section 10).
 
 ---
 
@@ -46,15 +48,18 @@ The caller checks these rules before calling the service in section 10.
 | Add | `resources/views/emails/organization-sign-in-details-dashboard.blade.php` |
 | Add | `resources/views/emails/organization-sign-in-details-text.blade.php` (plain text for both) |
 | Add | `app/Organization/Services/OrganizationSignInDetailsService.php` |
+| Change | `app/Organization/Services/OrganizationDashboardProvisioningService.php`: `provision()` takes the organization, role and actor, and sends the sign-in details when it has them |
+| Change | `app/Organization/Services/RoleAssignmentService.php` and `CorporateOnboardingService.php`: pass the organization, role and actor to `provision()` |
+| Change | `app/Organization/Repositories/Contracts/OrganizationDashboardAccountRepositoryInterface.php` and `OrganizationDashboardAccountRepository.php`: add `findForUpdate()` and `clearPasswordIfUnchanged()` |
+| Change | `app/Organization/Enums/AuditAction.php`: add `SIGN_IN_DETAILS_SENT` (`organization_dashboard.sign_in_details_sent`) |
 | Change | `config/organization.php`: the `mail` section from the reset code document, plus the two store links |
 | Change | `.env.example`, `.env`, staging and production env: add the store link keys |
-| Change | `app/Organization/Enums/AuditAction.php`: add `SIGN_IN_DETAILS_SENT` |
 | Change | `resources/views/invite-fallback.blade.php`: read the store links from config instead of hard-coding them |
-| Add | `tests/Feature/OrganizationSignInDetailsMailTest.php` and `tests/Feature/OrganizationSignInDetailsServiceTest.php` |
+| Add | `tests/Feature/Organization/OrganizationSignInDetailsMailTest.php` and `tests/Feature/Organization/OrganizationSignInDetailsServiceTest.php` |
 
 No migration is needed. Both passwords are already stored as hashes through the `hashed` cast.
 
-If the reset code email is built first, its view can also use the shared layout component.
+The reset code email uses the same shared layout component.
 
 ---
 
@@ -298,7 +303,7 @@ class OrganizationSignInDetailsMail extends Mailable
 
 Never put the password in the subject. Lock screens and notification previews show the subject.
 
-Do not add `ShouldQueue` to this class. A queued mail stores its data, including the plain password, in the `jobs` table. If it must be queued later, also implement `Illuminate\Contracts\Queue\ShouldBeEncrypted` so Laravel encrypts that data.
+The class in the repository is this sketch plus two safeguards: `queue()` throws a `LogicException`, so the mail can only be sent straight away, and `$password` is marked `#[SensitiveParameter]`, so it is hidden from stack traces. A queued mail would store its data, including the plain password, in the `jobs` table. If it must ever be queued, it also needs `Illuminate\Contracts\Queue\ShouldBeEncrypted` so Laravel encrypts that data.
 
 ---
 
@@ -466,100 +471,43 @@ Need help? {{ config('organization.mail.support_email') }}
 
 ## 10. Creating the password and sending it
 
-`app/Organization/Services/OrganizationSignInDetailsService.php`
+`app/Organization/Services/OrganizationSignInDetailsService.php`, called by `OrganizationDashboardProvisioningService`.
 
-```php
-<?php
+### When it runs
 
-namespace App\Organization\Services;
+`OrganizationDashboardProvisioningService::provision($user, $organization, $role, $actor)` creates the dashboard account (or finds it) and decides which first-time email to send. The email is sent with `DB::afterCommit`, so nothing goes out until the role change is saved, and inside `rescue()`, so an email problem never undoes the role change.
 
-use App\Models\User;
-use App\Organization\Enums\AuditAction;
-use App\Organization\Enums\OrganizationRole;
-use App\Organization\Mail\OrganizationSignInDetailsMail;
-use App\Organization\Models\Organization;
-use App\Organization\Repositories\Contracts\OrganizationDashboardAccountRepositoryInterface;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
-use RuntimeException;
+| Caller | Passes | First-time email |
+|---|---|---|
+| `RoleAssignmentService::assign()` (`POST /organizations/{organization}/roles`) with `ORG_OWNER`, `ORG_ADMIN` or `ORG_ANALYST` | Organization, role, the admin who assigned it | **Sign-in details** |
+| `CorporateOnboardingService` when an invitation for one of those roles is accepted | Organization, role, the inviter (the invitee if the inviter no longer exists) | **Sign-in details** |
+| `PivotRoleService::grant()` (Pivot staff role) | No organization | Setup link, as before |
+| `organization:dashboard-provision` (with or without `--resend`) | No organization | Setup link, as before |
 
-class OrganizationSignInDetailsService
-{
-    private const PASSWORD_CHARACTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+Nothing is sent when the account already has a password or is disabled. `ORG_MEMBER` never reaches this service, and the service refuses it with an `InvalidArgumentException` if called directly. App passwords (`users.password`) are never changed.
 
-    public function __construct(
-        protected OrganizationDashboardAccountRepositoryInterface $accounts,
-        protected AuditLogger $audit,
-    ) {}
+### What `sendDashboardDetails()` does
 
-    public function send(User $user, Organization $organization, OrganizationRole $role, User $actor): void
-    {
-        $password = $this->generatePassword();
+1. **Checks the mailer** with `ResetCodeMailGuard`, the same rule as reset codes. The `log` and `array` mailers (or a `failover` or `roundrobin` chain containing them) would write the password to `storage/logs` or drop the email. With them, no password is generated and the setup link is sent instead. Outside `production` and `staging` a developer can allow them with `ORGANIZATION_DASHBOARD_RESET_CODE_ALLOW_LOG_MAILER=true`; in `production` and `staging` they are always refused.
+2. **Generates the password:** 14 characters picked with `random_int()` from `ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789` (about 81 bits).
+3. **Saves it** in a transaction that locks the account row and checks again that the account still has no password and is not disabled. `setPassword()` stores only the hash (the `hashed` cast) and sets `password_set_at`. The account's dashboard tokens are revoked.
+4. **Sends `OrganizationSignInDetailsMail`** (dashboard template) to the dashboard account's email, straight away.
+5. **On success:** deletes any outstanding setup or reset link for the account, records `AuditAction::SIGN_IN_DETAILS_SENT` (`organization_dashboard.sign_in_details_sent`) with the organization, the account as target, the actor, and metadata `{"role": "...", "sign_in_to": "dashboard"}`, and returns `true`. If the audit write fails, nothing is undone: the email is already out.
+6. **On failure** (the mailer throws, or the email cannot be built, for example when `ORGANIZATION_DASHBOARD_URL` is missing): removes the password again with `clearPasswordIfUnchanged()`, which only clears it if the stored hash is still the one just set, so a password set in the meantime is kept. The account is back to pending setup, and forgot-password sends the person a setup link. No audit record is written. A warning is logged with the account, user and organization ids, the role, the error class and `password_cleared`. The function returns `false`.
 
-        $email = $role->isAdministrative()
-            ? $this->setDashboardPassword($user, $password)
-            : $this->setAppPassword($user, $password);
+If saving the password fails, nothing is sent, no audit record is written, and a warning with the error class is logged.
 
-        $this->audit->record(
-            action: AuditAction::SIGN_IN_DETAILS_SENT,
-            organization: $organization,
-            target: $user,
-            metadata: ['role' => $role->value, 'sign_in_to' => $role->isAdministrative() ? 'dashboard' : 'app'],
-            actor: $actor,
-        );
+### What is never exposed
 
-        Mail::to($email)->send(new OrganizationSignInDetailsMail(
-            user: $user,
-            email: $email,
-            password: $password,
-            organizationName: $organization->name,
-            role: $role,
-            sentAt: now(),
-        ));
-    }
+- The plain password exists only in memory and in the email. It is never stored, logged, put in audit metadata or in the subject.
+- Failure logs contain identifiers and the error class only, not the error text, because transport and database errors can contain message or query details.
+- Database errors while saving or clearing the password are caught by the service and not reported, because their SQL would contain the password hash.
 
-    private function setDashboardPassword(User $user, string $password): string
-    {
-        $account = $this->accounts->firstOrCreateForUser($user);
+**Why not `Str::password()`:** the password is shown in the brand font, where `I`, `l` and `1`, and `O` and `0`, look almost the same. `Str::password()` cannot leave characters out, so the service picks from a set without them. `random_int()` is a secure random source. The generated password does not have to meet the reset-form rules (12+ characters with mixed case, a number and a symbol): those rules apply when a person chooses a password, not to this one.
 
-        if (! $account) {
-            throw new RuntimeException('This user cannot have an Organization Dashboard account.');
-        }
+**Not implemented:** resending sign-in details on request (an admin can't trigger a new password; the person uses forgot-password), and the app email for `ORG_MEMBER` (see the Status note at the top).
 
-        DB::transaction(function () use ($account, $password) {
-            $this->accounts->setPassword($account, $password);
-            $this->accounts->revokeTokens($account);
-        });
-
-        return $account->email;
-    }
-
-    private function setAppPassword(User $user, string $password): string
-    {
-        DB::transaction(function () use ($user, $password) {
-            $user->forceFill(['password' => $password])->save();
-            $user->tokens()->delete();
-        });
-
-        return $user->email;
-    }
-
-    private function generatePassword(): string
-    {
-        return collect(range(1, 14))
-            ->map(fn () => self::PASSWORD_CHARACTERS[random_int(0, strlen(self::PASSWORD_CHARACTERS) - 1)])
-            ->implode('');
-    }
-}
-```
-
-**Why not `Str::password()`:** the password is shown in the brand font, where `I`, `l` and `1`, and `O` and `0`, look almost the same. `Str::password()` cannot leave characters out, so the service picks from a set without them. `random_int()` is a secure random source.
-
-**Where to call it:** where a person is added to an organization with a role, after the membership or role assignment is saved, and only when section 1 "When to send" allows it. Pass the admin who added them as `$actor`. The dashboard flow replaces `sendLink()` for first-time setup.
-
-**Sending again** creates a new password. The old one stops working, and the person is signed out of open sessions on that side (app or dashboard).
-
-**Changing the password later:** the app needs its change-password screen, and the dashboard's Settings password form (`resources/js/features/settings/components/password-section.tsx` in `pivot-corporate`) must be connected to the API.
+**Changing the password later:** the person can use forgot-password (an emailed reset code) at any time. The dashboard's Settings password form (`resources/js/features/settings/components/password-section.tsx` in `pivot-corporate`) still has to be connected to the API.
 
 ---
 
@@ -568,17 +516,18 @@ class OrganizationSignInDetailsService
 | Rule | Why |
 |---|---|
 | Store only the hash | The `hashed` cast on both `password` columns already does this. Never save the plain password anywhere else |
-| Never reset an existing app user's password | Section 1. They would lose access with the password they use today |
-| Never put the password in the subject, logs or audit metadata | Subjects show on lock screens. Logs and audit rows are read by many people |
-| `MAIL_MAILER=log` only on local machines | The log mailer writes the whole email, password included, to `storage/logs` |
-| Do not queue the mail without `ShouldBeEncrypted` | A queued job stores the plain password in the `jobs` table |
-| Send the mail after the password is saved | If saving fails, no email goes out with a password that does not work |
+| Never reset an existing app user's password | Section 1. They would lose access with the password they use today. The service refuses `ORG_MEMBER` |
+| Never put the password in the subject, logs or audit metadata | Subjects show on lock screens. Logs and audit rows are read by many people. Failure logs carry ids and the error class only |
+| No sign-in details through the `log` or `array` mailer | They write the whole email, password included, to `storage/logs`, or drop it. `ResetCodeMailGuard` enforces this and the setup link is sent instead |
+| The mail is never queued | A queued job stores the plain password in the `jobs` table. `OrganizationSignInDetailsMail::queue()` throws |
+| Send the mail after the role change commits and the password is saved | A rolled-back role change sends nothing, and if saving fails no email goes out with a password that does not work |
+| Remove the password if the email fails | Nobody knows it, so the account goes back to pending setup and forgot-password still works |
 
 ---
 
 ## 12. Tests
 
-`tests/Feature/OrganizationSignInDetailsMailTest.php`
+`tests/Feature/Organization/OrganizationSignInDetailsMailTest.php` checks the emails themselves. A shortened version (the real file has more cases, such as escaping, store links and the queue guard, and renders without a database):
 
 ```php
 <?php
@@ -644,13 +593,16 @@ class OrganizationSignInDetailsMailTest extends TestCase
 }
 ```
 
-`tests/Feature/OrganizationSignInDetailsServiceTest.php` with `Mail::fake()`:
+`tests/Feature/Organization/OrganizationSignInDetailsServiceTest.php` checks sending (scratch database only):
 
-- A member: one app email is sent to `$user->email`, the password in it works for the app login, and the dashboard account is not touched.
-- An admin, analyst or owner: one dashboard email is sent to the dashboard account's email, the password in it works for the dashboard login, and `users.password` does not change.
-- The stored passwords are hashes, not the plain password.
-- Sending again makes the first password stop working.
-- An audit row is written with the role and `sign_in_to`, and no password in its metadata.
+- Assigning an admin or analyst role sends one dashboard email. The 14-character password in it signs in to the dashboard, the stored value is a hash, and `users.password` does not change.
+- Accepting an admin invitation sends it too, with the inviter as the audit actor.
+- The audit row has the organization, actor, target and `{role, sign_in_to}`, and no password. An old setup link is deleted.
+- The email waits for the transaction to commit, and a rolled-back transaction sends and stores nothing.
+- A failing mail transport, or a missing dashboard URL, leaves the account pending setup with no audit row, the role is still assigned, and forgot-password still works. The log has the error class but no password or error text.
+- A failure to save or to clear the password is logged, not thrown or reported. A password set by someone else is never cleared.
+- The `array` mailer without the opt-in, and the `log` mailer in production even with it, send the setup link instead.
+- Accounts with a password, disabled accounts, `ORG_MEMBER`, Pivot staff roles and `provisionExisting --resend` keep their behaviour.
 
 To look at the emails in a browser while building them, return the mailable from routes that exist only locally:
 
@@ -686,11 +638,11 @@ Fonts, rounded corners, the logo, dark mode and width behave as described in sec
 
 ## 14. Done when
 
-- [ ] Adding a new member creates their Pivot user and sends the app email. The email and password in it sign in to the Pivot app.
-- [ ] Adding someone who already has a Pivot app account as a member sends no app email, and their password does not change.
-- [ ] Adding an owner, admin or analyst sends the dashboard email with their role. The email and password in it sign in to the dashboard.
+- [ ] Adding someone as a member sends no app email, and their Pivot app password does not change. (The app email is not sent; see Status.)
+- [ ] Adding an owner, admin or analyst who has no dashboard password sends the dashboard email with their role. The email and password in it sign in to the dashboard.
+- [ ] If that email cannot be sent, the account stays pending setup, no audit row is written, and forgot-password works.
+- [ ] With the `log` or `array` mailer on staging or production, new dashboard staff get the setup link instead.
 - [ ] The App Store and Google Play buttons open the right store pages, and changing `PIVOT_APP_STORE_URL` or `PIVOT_PLAY_STORE_URL` changes them with no code change.
-- [ ] Sending the details again makes the previous password stop working.
 - [ ] The password is not in the subject, logs, audit metadata or the `jobs` table.
 - [ ] Every line, including the password, uses Bricolage Grotesque in clients that load web fonts.
 - [ ] Both emails look like their designs in Gmail (web and phone), Apple Mail and Outlook.

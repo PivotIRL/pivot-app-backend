@@ -47,9 +47,11 @@ return [
         // Minimum seconds between two reset codes for the same account. Default 60; 0 turns the wait off.
         'reset_code_resend_seconds' => $resetCodeSetting('ORGANIZATION_DASHBOARD_RESET_CODE_RESEND_SECONDS', 60, 0),
 
-        // Reset codes are never sent through the log or array mailers unless this is explicitly true (default false),
-        // because those write the code to storage/logs or drop it. Even when true it only applies outside
-        // production and staging: those environments (APP_ENV) always reject log and array, whatever this is set to.
+        // Reset codes and first-time dashboard sign-in details (which contain a generated password) are never sent
+        // through the log or array mailers unless this is explicitly true (default false), because those write the
+        // email to storage/logs or drop it. With those mailers, new dashboard staff get the setup link instead.
+        // Even when true it only applies outside production and staging: those environments (APP_ENV) always
+        // reject log and array, whatever this is set to.
         // For developer machines only. Setup and reset-link emails are not affected.
         'reset_code_allow_log_mailer' => filter_var(env('ORGANIZATION_DASHBOARD_RESET_CODE_ALLOW_LOG_MAILER', false), FILTER_VALIDATE_BOOLEAN),
     ],

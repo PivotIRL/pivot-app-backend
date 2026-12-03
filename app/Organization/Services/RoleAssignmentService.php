@@ -70,7 +70,7 @@ class RoleAssignmentService
             );
 
             if ($role->isAdministrative()) {
-                $this->dashboardProvisioning->provision($user);
+                $this->dashboardProvisioning->provision($user, $organization, $role, $actor);
             }
 
             return $assignment->load('user:id,name,email');

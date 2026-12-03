@@ -20,6 +20,17 @@ interface OrganizationDashboardAccountRepositoryInterface
 
     public function setPassword(OrganizationDashboardAccount $account, string $password): OrganizationDashboardAccount;
 
+    /**
+     * Locks the account row (with its user) until the surrounding transaction ends.
+     */
+    public function findForUpdate(int $accountId): ?OrganizationDashboardAccount;
+
+    /**
+     * Puts the account back to "pending setup" (no password), but only if its stored password hash is still
+     * $passwordHash. A password set in the meantime by someone else is never removed. Returns true if cleared.
+     */
+    public function clearPasswordIfUnchanged(OrganizationDashboardAccount $account, string $passwordHash): bool;
+
     public function recordLogin(OrganizationDashboardAccount $account): OrganizationDashboardAccount;
 
     /**

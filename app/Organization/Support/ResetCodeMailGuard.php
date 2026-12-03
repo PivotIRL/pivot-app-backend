@@ -11,7 +11,8 @@ namespace App\Organization\Support;
  *   explicitly enabled, which is meant for a developer machine only. It defaults to off.
  * The same rules apply inside a failover or roundrobin chain, so a chain that ends in log is refused too.
  *
- * This guards reset codes only: setup and reset-link emails keep their current behaviour.
+ * It guards reset codes and first-time dashboard sign-in details (which contain a plain password).
+ * Setup and reset-link emails keep their current behaviour.
  */
 final class ResetCodeMailGuard
 {

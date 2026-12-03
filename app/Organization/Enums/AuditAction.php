@@ -65,4 +65,6 @@ enum AuditAction: string
     case DASHBOARD_PASSWORD_RESET = 'organization_dashboard.password_reset';
     case DASHBOARD_RESET_CODE_SENT = 'organization_dashboard.reset_code_sent';
     case DASHBOARD_RESET_CODE_LOCKED = 'organization_dashboard.reset_code_locked';
+    // First-time dashboard sign-in details (email and generated password) were accepted by the mailer.
+    case SIGN_IN_DETAILS_SENT = 'organization_dashboard.sign_in_details_sent';
 }

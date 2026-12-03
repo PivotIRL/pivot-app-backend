@@ -46,12 +46,19 @@ An organization user needs, in that organization:
 
 This is checked at login and **on every dashboard request**. If access is lost, the existing token gets a 403 straight away, and it works again if access is restored and the token has not expired. Pivot staff are exempt from the organization and membership checks, so they can reactivate suspended organizations and renew expired ones.
 
-### First-time password setup
+### First-time sign-in
 
-1. Assigning a dashboard role creates the dashboard account and emails a setup link. Accepting an admin invitation or being granted a Pivot role does the same.
-2. The link opens `{ORGANIZATION_DASHBOARD_URL}/set-password?token=...&email=...&type=setup`. The dashboard frontend must provide this page.
-3. The page posts `email`, `token`, `password` and `password_confirmation` to `POST /organization/auth/reset-password`.
-4. The user signs in with `POST /organization/auth/login`.
+Assigning a dashboard role (`ORG_OWNER`, `ORG_ADMIN` or `ORG_ANALYST`), or accepting an invitation for one, creates the dashboard account. If that account has no password yet, the person is emailed their **sign-in details**: their email and a generated 14-character password, with a "Sign in to the dashboard" button. They sign in with `POST /organization/auth/login`. Only the password's hash is stored, and it is never logged or written to the audit log. Their Pivot app password does not change.
+
+- The email is sent after the role change is saved. If it cannot be sent, the generated password is removed again and the account stays pending setup: the person can use forgot password to get a setup link.
+- When the server's mailer is `log` or `array` (the same rule as reset codes, below), no password is generated and a setup link is emailed instead.
+- A successful send is recorded in the audit log as `organization_dashboard.sign_in_details_sent`, with the role and no password.
+
+Being granted a Pivot staff role, and the provisioning command below, still email a **setup link**:
+
+1. The link opens `{ORGANIZATION_DASHBOARD_URL}/set-password?token=...&email=...&type=setup`. The dashboard frontend must provide this page.
+2. The page posts `email`, `token`, `password` and `password_confirmation` to `POST /organization/auth/reset-password`.
+3. The user signs in with `POST /organization/auth/login`.
 
 Setup links last 72 hours and reset links last 60 minutes. Reset links use `type=reset` and the same page. If a link expires, use forgot password, which sends a new setup or reset link as appropriate.
 
@@ -211,7 +218,7 @@ Rate limits: login 5 per minute per email and IP, and 20 per minute per IP. Forg
 1. Import `Docs/postman/Pivot_Organization_Auth.postman_collection.json`, `Pivot_Local.postman_environment.json` and `Pivot_Staging.postman_environment.json`.
 2. Select **Pivot Local** or **Pivot Staging**. In Pivot Staging, replace the placeholder host in `baseUrl`.
 3. Set `mobileEmail`, `mobilePassword`, `dashboardEmail` and `newDashboardPassword`.
-4. If the account has no dashboard password yet, run **Forgot Password**, copy `token` from the emailed link into `passwordToken`, and run **Reset Password or First-Time Setup**. Then set `dashboardPassword` to the new password.
+4. If the account has no dashboard password yet, run **Forgot Password**, copy `token` from the emailed link into `passwordToken`, and run **Reset Password or First-Time Setup**. Then set `dashboardPassword` to the new password. If the person was emailed sign-in details instead, set `dashboardPassword` to the password from that email.
 5. Run **Mobile App Login** and **Organization Dashboard Login**. They save `mobileToken`, `dashboardToken` and `organizationId`.
 6. Run **Organization Dashboard Profile**.
 7. Run the **Token Isolation Checks** folder. Every request must return 401.
