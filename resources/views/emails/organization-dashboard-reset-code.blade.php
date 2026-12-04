@@ -1,6 +1,7 @@
 <x-organization-mail
     title="Reset your password"
     :preheader="'Your code expires in '.$expiresInMinutes.' minutes. Never share it with anyone.'"
+    :message="$message ?? null"
 >
     <h1 style="margin:40px 0 0; font-size:24px; line-height:1.25; font-weight:600; letter-spacing:-0.025em; color:#161d15;">
         Reset your password

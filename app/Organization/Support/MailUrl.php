@@ -41,40 +41,4 @@ final class MailUrl
 
         return self::https($value);
     }
-
-    /**
-     * {dashboard URL}/logo.png, only when the dashboard URL is a public https URL.
-     * Null for a missing or empty URL, http, localhost, a host with no dot, or a private IP address.
-     */
-    public static function dashboardLogo(?string $dashboardUrl): ?string
-    {
-        $url = self::https($dashboardUrl);
-
-        if ($url === null) {
-            return null;
-        }
-
-        $parts = parse_url($url);
-
-        if (isset($parts['query']) || isset($parts['fragment']) || ! self::isPublicHost($parts['host'])) {
-            return null;
-        }
-
-        return rtrim($url, '/').'/logo.png';
-    }
-
-    private static function isPublicHost(string $host): bool
-    {
-        $host = strtolower(trim($host, '[]'));
-
-        if ($host === 'localhost' || str_ends_with($host, '.localhost')) {
-            return false;
-        }
-
-        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
-        }
-
-        return str_contains($host, '.');
-    }
 }

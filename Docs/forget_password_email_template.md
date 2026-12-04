@@ -50,7 +50,7 @@ Support email, links, logo and timezone are read from config, so each environmen
 | `organization.mail.help_url` | `ORGANIZATION_HELP_URL` | none (link hidden) | "Help centre" footer link |
 | `organization.mail.privacy_url` | `ORGANIZATION_PRIVACY_URL` | none (link hidden) | "Privacy" footer link |
 | `organization.mail.terms_url` | `ORGANIZATION_TERMS_URL` | none (link hidden) | "Terms" footer link |
-| `organization.mail.logo_url` | `ORGANIZATION_MAIL_LOGO_URL` | `{ORGANIZATION_DASHBOARD_URL}/logo.png` | Logo at the top. Must be a public absolute `https://` URL |
+| `organization.mail.logo_url` | `ORGANIZATION_MAIL_LOGO_URL` | Empty: `public/assets/img/logo.png` is embedded in the email | Optional override for the logo at the top. Must be a public absolute `https://` URL |
 | `organization.mail.font_url` | `ORGANIZATION_MAIL_FONT_URL` | Bunny Fonts, Bricolage Grotesque 400/500/600 | Brand font for clients that load web fonts |
 | `organization.mail.timezone` | `ORGANIZATION_MAIL_TIMEZONE` | `UTC` | Timezone of the "requested at" time |
 | `organization.dashboard.reset_code_ttl_minutes` | `ORGANIZATION_DASHBOARD_RESET_CODE_TTL_MINUTES` | `10` | Code lifetime, shown in the email and used when checking the code |
@@ -77,7 +77,7 @@ return [
         'help_url' => env('ORGANIZATION_HELP_URL'),
         'privacy_url' => env('ORGANIZATION_PRIVACY_URL'),
         'terms_url' => env('ORGANIZATION_TERMS_URL'),
-        'logo_url' => env('ORGANIZATION_MAIL_LOGO_URL', rtrim((string) env('ORGANIZATION_DASHBOARD_URL'), '/').'/logo.png'),
+        'logo_url' => MailUrl::fromEnv(env('ORGANIZATION_MAIL_LOGO_URL')), // null = embed public/assets/img/logo.png
         'font_url' => env('ORGANIZATION_MAIL_FONT_URL', 'https://fonts.bunny.net/css?family=bricolage-grotesque:400,500,600'),
         'timezone' => env('ORGANIZATION_MAIL_TIMEZONE', 'UTC'),
     ],
@@ -103,7 +103,7 @@ ORGANIZATION_MAIL_LOGO_URL=
 ORGANIZATION_MAIL_TIMEZONE=UTC
 ```
 
-`ORGANIZATION_MAIL_LOGO_URL` can stay empty while the dashboard serves `/logo.png`. Email clients cannot load `localhost`, so locally the logo shows as broken, which is expected.
+`ORGANIZATION_MAIL_LOGO_URL` can stay empty. The shared layout (`resources/views/components/organization-mail.blade.php`) then embeds `public/assets/img/logo.png` in the email as an inline image (`cid:`), so the logo shows in every environment, including local, without hosting it anywhere. Each view passes the mail message to the layout (`:message="$message ?? null"`) so it can embed the file. Set the variable only to load the logo from a public `https://` URL instead; a value that is not a valid `https://` URL is ignored and the file is embedded.
 
 ---
 
@@ -199,6 +199,7 @@ The layout uses tables and inline styles because Gmail and Outlook drop most `<s
                         <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                             <tr>
                                 <td style="padding-right:10px; vertical-align:middle;">
+                                    {{-- The shared layout uses ORGANIZATION_MAIL_LOGO_URL when set, otherwise $message->embed(public_path('assets/img/logo.png')). --}}
                                     <img src="{{ config('organization.mail.logo_url') }}" width="32" height="32" alt="Pivot" style="display:block; width:32px; height:32px; border:0; border-radius:8px;">
                                 </td>
                                 <td style="vertical-align:middle; font-size:15px; font-weight:600; letter-spacing:-0.01em; color:#161d15;">
@@ -401,7 +402,7 @@ If the repository has a factory for `OrganizationDashboardAccount`, use it in pl
 |---|---|
 | Font | Apple Mail, iOS Mail and some Outlook versions load Bricolage Grotesque. Gmail and older Outlook versions fall back to Helvetica or Arial. The layout works with both |
 | Rounded corners | Outlook on Windows shows square corners. That is fine |
-| Logo | Must be a public `https://` PNG. SVG and `localhost` images do not show in most clients |
+| Logo | Embedded by default (`public/assets/img/logo.png`, an inline `cid:` image), which shows without hosting; some clients list it as an attachment. An override URL must be a public `https://` image; SVG and `localhost` images do not show in most clients |
 | Dark mode | `color-scheme: light` asks clients to keep the light design. Some clients still invert colors, and the contrast stays readable |
 | Code | Plain text, not an image, so people can copy it and screen readers can read it |
 | Width | 560px, which shrinks on phones through `width:100%; max-width:560px` |

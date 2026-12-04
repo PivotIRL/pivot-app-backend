@@ -64,15 +64,10 @@ return [
         'privacy_url' => env('ORGANIZATION_PRIVACY_URL'),
         'terms_url' => env('ORGANIZATION_TERMS_URL'),
 
-        // A public absolute https:// PNG URL; email clients cannot load anything else.
-        // An empty ORGANIZATION_MAIL_LOGO_URL is "not set" and falls back to {dashboard URL}/logo.png,
-        // used only when the dashboard URL is public https (not http, localhost or a private address).
-        // A value that is set but not a valid https:// URL, or no usable fallback, gives null and
-        // the emails leave the logo out.
-        'logo_url' => MailUrl::fromEnv(
-            env('ORGANIZATION_MAIL_LOGO_URL'),
-            MailUrl::dashboardLogo(env('ORGANIZATION_DASHBOARD_URL')),
-        ),
+        // Optional override: a public absolute https:// image URL. When it is empty the emails embed
+        // public/assets/img/logo.png in the message itself (an inline cid: image), so no hosting is needed.
+        // A value that is set but not a valid https:// URL gives null and the embedded logo is used.
+        'logo_url' => MailUrl::fromEnv(env('ORGANIZATION_MAIL_LOGO_URL')),
 
         // Stylesheet for the brand font, for mail clients that load web fonts. Empty turns it off.
         'font_url' => env('ORGANIZATION_MAIL_FONT_URL', 'https://fonts.bunny.net/css?family=bricolage-grotesque:400,500,600'),

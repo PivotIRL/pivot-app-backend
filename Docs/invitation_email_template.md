@@ -96,7 +96,7 @@ The footer, logo, font and timezone use the `organization.mail` keys from sectio
     'help_url' => env('ORGANIZATION_HELP_URL'),
     'privacy_url' => env('ORGANIZATION_PRIVACY_URL'),
     'terms_url' => env('ORGANIZATION_TERMS_URL'),
-    'logo_url' => env('ORGANIZATION_MAIL_LOGO_URL', rtrim((string) env('ORGANIZATION_DASHBOARD_URL'), '/').'/logo.png'),
+    'logo_url' => MailUrl::fromEnv(env('ORGANIZATION_MAIL_LOGO_URL')), // null = embed public/assets/img/logo.png
     'font_url' => env('ORGANIZATION_MAIL_FONT_URL', 'https://fonts.bunny.net/css?family=bricolage-grotesque:400,500,600'),
     'timezone' => env('ORGANIZATION_MAIL_TIMEZONE', 'UTC'),
     'app_store_url' => env('PIVOT_APP_STORE_URL', 'https://apps.apple.com/app/6760004980'),
@@ -119,7 +119,7 @@ In `invite-fallback.blade.php`, replace the two hard-coded links with `@js(confi
 
 `resources/views/components/organization-mail.blade.php`
 
-Holds the `<head>`, the card, the logo row and the footer. Each email passes its own title, preview text and middle content. Tables and inline styles are used because Gmail and Outlook drop most `<style>` rules.
+Holds the `<head>`, the card, the logo row and the footer. Each email passes its own title, preview text and middle content, plus the mail message (`:message="$message ?? null"`) so the layout can embed `public/assets/img/logo.png` when `ORGANIZATION_MAIL_LOGO_URL` is empty. The snippet below is the original design; the committed component also has the `message` prop and the logo logic. Tables and inline styles are used because Gmail and Outlook drop most `<style>` rules.
 
 ```blade
 @props(['title', 'preheader'])

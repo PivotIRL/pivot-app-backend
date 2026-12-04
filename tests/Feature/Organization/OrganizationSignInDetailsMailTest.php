@@ -436,4 +436,33 @@ class OrganizationSignInDetailsMailTest extends TestCase
         Mail::assertSent(OrganizationSignInDetailsMail::class, fn ($mail) => $mail->hasTo('sarah@acmehealth.com'));
         Mail::assertNotQueued(OrganizationSignInDetailsMail::class);
     }
+
+    // --- Logo ---
+
+    public function test_the_dashboard_sign_in_email_is_sent_with_the_logo_embedded_as_an_inline_image(): void
+    {
+        config(['organization.mail.logo_url' => null]);
+
+        $this->mailFor(OrganizationRole::ORG_ADMIN)->to('sarah@acmehealth.com')->from('no-reply@pivot.test')->send(Mail::mailer('array'));
+
+        $raw = Mail::mailer('array')->getSymfonyTransport()->messages()->last()->toString();
+
+        $this->assertSame(1, preg_match('/^Content-ID: <([^>]+)>/mi', $raw, $match));
+        $this->assertStringContainsString('Content-Disposition: inline', $raw);
+        $this->assertStringContainsString('Content-Type: image/', $raw);
+        // The HTML part is quoted-printable; decode it so a soft line break cannot split the reference.
+        $this->assertStringContainsString('src="cid:'.$match[1].'"', quoted_printable_decode($raw));
+    }
+
+    public function test_the_dashboard_sign_in_email_uses_the_logo_url_instead_when_one_is_set(): void
+    {
+        config(['organization.mail.logo_url' => 'https://cdn.example.com/logo.png']);
+
+        $this->mailFor(OrganizationRole::ORG_ADMIN)->to('sarah@acmehealth.com')->from('no-reply@pivot.test')->send(Mail::mailer('array'));
+
+        $raw = Mail::mailer('array')->getSymfonyTransport()->messages()->last()->toString();
+
+        $this->assertStringNotContainsString('Content-ID:', $raw);
+        $this->assertStringContainsString('src="https://cdn.example.com/logo.png"', quoted_printable_decode($raw));
+    }
 }

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Organization;
 
+use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Blade;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Mime\Email;
 use Tests\Feature\Organization\Concerns\PreventsDatabaseAccess;
 use Tests\TestCase;
 
@@ -30,12 +32,22 @@ class OrganizationMailComponentsTest extends TestCase
         ]);
     }
 
-    private function layout(string $slot = 'BODY', string $title = 'A title', string $preheader = 'A preview'): string
+    private function layout(string $slot = 'BODY', string $title = 'A title', string $preheader = 'A preview', ?Message $message = null): string
     {
         return Blade::render(
-            '<x-organization-mail :title="$title" :preheader="$preheader">{!! $slot !!}</x-organization-mail>',
-            compact('title', 'preheader', 'slot'),
+            '<x-organization-mail :title="$title" :preheader="$preheader" :message="$message">{!! $slot !!}</x-organization-mail>',
+            compact('title', 'preheader', 'slot', 'message'),
         );
+    }
+
+    /**
+     * @return array{0: string, 1: Email}
+     */
+    private function layoutWithMessage(): array
+    {
+        $email = new Email;
+
+        return [$this->layout(message: new Message($email)), $email];
     }
 
     public function test_the_layout_wraps_the_content_with_the_title_preview_logo_and_card(): void
@@ -124,7 +136,7 @@ class OrganizationMailComponentsTest extends TestCase
     }
 
     #[DataProvider('unusableLogoUrls')]
-    public function test_the_logo_is_left_out_when_the_url_is_missing_or_unsuitable(?string $logoUrl): void
+    public function test_without_a_message_the_logo_is_left_out_when_the_url_is_missing_or_unsuitable(?string $logoUrl): void
     {
         config(['organization.mail.logo_url' => $logoUrl]);
 
@@ -156,6 +168,45 @@ class OrganizationMailComponentsTest extends TestCase
 
         $this->assertStringContainsString('src="https://cdn.example.com/logo.png?a=1&amp;b=2"', $html);
         $this->assertStringNotContainsString('a=1&b=2', $html);
+    }
+
+    // --- Embedded logo (public/assets/img/logo.png) ---
+
+    #[DataProvider('unusableLogoUrls')]
+    public function test_with_a_message_and_no_usable_url_the_logo_file_is_embedded(?string $logoUrl): void
+    {
+        config(['organization.mail.logo_url' => $logoUrl]);
+
+        [$html, $email] = $this->layoutWithMessage();
+
+        $this->assertMatchesRegularExpression('/<img src="cid:[^"]+" width="32" height="32" alt="Pivot"/', $html);
+
+        $attachments = $email->getAttachments();
+        $this->assertCount(1, $attachments);
+        $this->assertSame('image', $attachments[0]->getMediaType());
+        $this->assertSame(file_get_contents(public_path('assets/img/logo.png')), $attachments[0]->getBody());
+        $this->assertStringContainsString('Content-Disposition: inline', $attachments[0]->toString());
+    }
+
+    public function test_with_a_message_a_valid_https_url_wins_and_nothing_is_embedded(): void
+    {
+        config(['organization.mail.logo_url' => 'https://cdn.example.com/logo.png']);
+
+        [$html, $email] = $this->layoutWithMessage();
+
+        $this->assertStringContainsString('<img src="https://cdn.example.com/logo.png"', $html);
+        $this->assertStringNotContainsString('cid:', $html);
+        $this->assertSame([], $email->getAttachments());
+    }
+
+    public function test_the_logo_file_is_embedded_once_per_render(): void
+    {
+        config(['organization.mail.logo_url' => null]);
+
+        [$html, $email] = $this->layoutWithMessage();
+
+        $this->assertSame(1, substr_count($html, 'cid:'));
+        $this->assertCount(1, $email->getAttachments());
     }
 
     public function test_the_credentials_box_shows_the_email_password_and_note(): void

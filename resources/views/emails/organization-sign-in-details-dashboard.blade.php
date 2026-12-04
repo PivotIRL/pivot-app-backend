@@ -1,6 +1,7 @@
 <x-organization-mail
     title="Your dashboard sign-in details"
     preheader="Your email and password for the Pivot for Organizations dashboard. Keep them private."
+    :message="$message ?? null"
 >
     <h1 style="margin:40px 0 0; font-size:24px; line-height:1.25; font-weight:600; letter-spacing:-0.025em; color:#161d15;">
         Your dashboard sign-in details

@@ -1,7 +1,14 @@
-@props(['title', 'preheader'])
+@props(['title', 'preheader', 'message' => null])
 @php
-    // Only a valid absolute https:// URL is shown; anything else leaves the logo out.
+    // ORGANIZATION_MAIL_LOGO_URL (a valid absolute https:// URL) wins when it is set. Otherwise the
+    // logo is embedded in the email itself (an inline cid: image), which needs the mail message, so a
+    // view rendered without one, or a missing logo file, leaves the logo out.
     $logoUrl = \App\Organization\Support\MailUrl::https(config('organization.mail.logo_url'));
+    $logoFile = public_path('assets/img/logo.png');
+
+    if ($logoUrl === null && $message instanceof \Illuminate\Mail\Message && is_file($logoFile)) {
+        $logoUrl = $message->embed($logoFile);
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="en">

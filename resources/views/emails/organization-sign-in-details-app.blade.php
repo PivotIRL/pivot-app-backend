@@ -1,6 +1,7 @@
 <x-organization-mail
     title="Welcome to Pivot"
     preheader="Your email and password for the Pivot app. Keep them private."
+    :message="$message ?? null"
 >
     <h1 style="margin:40px 0 0; font-size:24px; line-height:1.25; font-weight:600; letter-spacing:-0.025em; color:#161d15;">
         Welcome to Pivot

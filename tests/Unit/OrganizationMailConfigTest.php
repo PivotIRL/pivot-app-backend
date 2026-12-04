@@ -163,16 +163,6 @@ class OrganizationMailConfigTest extends TestCase
         $this->assertSame('https://cdn.example.com/logo.png', $config['mail']['logo_url']);
     }
 
-    public function test_an_explicit_logo_url_wins_over_an_unsuitable_dashboard_url(): void
-    {
-        $config = $this->config([
-            'ORGANIZATION_DASHBOARD_URL' => 'http://localhost:3000',
-            'ORGANIZATION_MAIL_LOGO_URL' => 'https://cdn.example.com/logo.png',
-        ]);
-
-        $this->assertSame('https://cdn.example.com/logo.png', $config['mail']['logo_url']);
-    }
-
     public static function invalidExplicitLogoUrls(): array
     {
         return [
@@ -186,17 +176,12 @@ class OrganizationMailConfigTest extends TestCase
     }
 
     #[DataProvider('invalidExplicitLogoUrls')]
-    public function test_an_invalid_explicit_logo_url_gives_null_even_with_a_usable_dashboard_url(string $logo): void
+    public function test_an_invalid_explicit_logo_url_gives_null_so_the_embedded_logo_is_used(string $logo): void
     {
-        $config = $this->config([
-            'ORGANIZATION_DASHBOARD_URL' => 'https://dashboard.example.com',
-            'ORGANIZATION_MAIL_LOGO_URL' => $logo,
-        ]);
-
-        $this->assertNull($config['mail']['logo_url']);
+        $this->assertNull($this->config(['ORGANIZATION_MAIL_LOGO_URL' => $logo])['mail']['logo_url']);
     }
 
-    // --- Logo: dashboard fallback ---
+    // --- Logo: no URL means the embedded file ---
 
     public static function blankLogoValues(): array
     {
@@ -208,45 +193,12 @@ class OrganizationMailConfigTest extends TestCase
     }
 
     #[DataProvider('blankLogoValues')]
-    public function test_a_blank_logo_value_falls_back_to_the_public_https_dashboard_logo(?string $logo): void
+    public function test_a_blank_logo_value_gives_null_even_with_a_public_dashboard_url(?string $logo): void
     {
+        // The dashboard URL is no longer used for the logo: the emails embed public/assets/img/logo.png.
         $config = $this->config([
             'ORGANIZATION_DASHBOARD_URL' => 'https://dashboard.example.com',
             'ORGANIZATION_MAIL_LOGO_URL' => $logo,
-        ]);
-
-        $this->assertSame('https://dashboard.example.com/logo.png', $config['mail']['logo_url']);
-    }
-
-    public function test_the_fallback_logo_ignores_a_trailing_slash_on_the_dashboard_url(): void
-    {
-        $config = $this->config(['ORGANIZATION_DASHBOARD_URL' => 'https://dashboard.example.com/']);
-
-        $this->assertSame('https://dashboard.example.com/logo.png', $config['mail']['logo_url']);
-    }
-
-    public static function unsuitableDashboardUrls(): array
-    {
-        return [
-            'not set' => [null],
-            'empty' => [''],
-            'spaces only' => ['   '],
-            'http' => ['http://dashboard.example.com'],
-            'the .env.example value' => ['http://localhost:3000'],
-            'https localhost' => ['https://localhost:3000'],
-            'localhost subdomain' => ['https://app.localhost'],
-            'single-label host' => ['https://dashboard'],
-            'loopback IP' => ['https://127.0.0.1'],
-            'private IP' => ['https://192.168.1.5'],
-        ];
-    }
-
-    #[DataProvider('unsuitableDashboardUrls')]
-    public function test_an_unsuitable_dashboard_url_gives_no_logo_and_never_a_relative_path(?string $dashboardUrl): void
-    {
-        $config = $this->config([
-            'ORGANIZATION_DASHBOARD_URL' => $dashboardUrl,
-            'ORGANIZATION_MAIL_LOGO_URL' => '',
         ]);
 
         $this->assertNull($config['mail']['logo_url']);
