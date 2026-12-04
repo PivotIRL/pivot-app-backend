@@ -251,6 +251,7 @@ class CorporateOnboardingService
             actor: $user,
         );
 
-        $this->dashboardProvisioning->provision($user);
+        // The inviter is recorded as the actor of the sign-in details email; the invitee if the inviter is gone.
+        $this->dashboardProvisioning->provision($user, $invitation->organization, $role, $invitation->inviter ?? $user);
     }
 }

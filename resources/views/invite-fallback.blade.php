@@ -9,18 +9,22 @@
             var userAgent = navigator.userAgent || navigator.vendor || window.opera;
 
             // iOS Detection (iPhone, iPad, iPod)
+            @if (config('organization.mail.app_store_url'))
             if (/iPad|iPhone|iPod/.test(userAgent) && !window.MSStream) {
-                // Replace with your actual Apple App Store Link
-                window.location.replace("https://apps.apple.com/app/6760004980");
+                // App Store link: PIVOT_APP_STORE_URL (config organization.mail.app_store_url)
+                window.location.replace({!! json_encode(config('organization.mail.app_store_url'), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!});
                 return;
             }
+            @endif
 
             // Android Detection
+            @if (config('organization.mail.play_store_url'))
             if (/android/i.test(userAgent)) {
-                // Replace with your actual Google Play Store Link
-                window.location.replace("https://play.google.com/store/apps/details?id=com.pivotirl.mobile");
+                // Google Play link: PIVOT_PLAY_STORE_URL (config organization.mail.play_store_url)
+                window.location.replace({!! json_encode(config('organization.mail.play_store_url'), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!});
                 return;
             }
+            @endif
 
             // Fallback for Desktop Users (Optional: redirect to your homepage)
             window.location.replace("https://api.pivotirl.com.au/");

@@ -26,6 +26,7 @@ use App\Organization\Policies\OrganizationPolicy;
 use App\Organization\Policies\OrganizationRoleAssignmentPolicy;
 use App\Organization\Repositories\Contracts\OrganizationAuditLogRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationDashboardAccountRepositoryInterface;
+use App\Organization\Repositories\Contracts\OrganizationDashboardResetCodeRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationInvitationRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationMembershipRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationRepositoryInterface;
@@ -36,6 +37,7 @@ use App\Organization\Repositories\Contracts\OrganizationWorkshopRepositoryInterf
 use App\Organization\Repositories\Contracts\OrganizationRedemptionCodeRepositoryInterface;
 use App\Organization\Repositories\OrganizationAuditLogRepository;
 use App\Organization\Repositories\OrganizationDashboardAccountRepository;
+use App\Organization\Repositories\OrganizationDashboardResetCodeRepository;
 use App\Organization\Repositories\OrganizationDomainRepository;
 use App\Organization\Repositories\OrganizationEventRepository;
 use App\Organization\Repositories\OrganizationWorkshopRepository;
@@ -66,6 +68,7 @@ class OrganizationServiceProvider extends ServiceProvider
         $this->app->bind(OrganizationRedemptionCodeRepositoryInterface::class, OrganizationRedemptionCodeRepository::class);
         $this->app->bind(OrganizationInvitationRepositoryInterface::class, OrganizationInvitationRepository::class);
         $this->app->bind(OrganizationDashboardAccountRepositoryInterface::class, OrganizationDashboardAccountRepository::class);
+        $this->app->bind(OrganizationDashboardResetCodeRepositoryInterface::class, OrganizationDashboardResetCodeRepository::class);
         $this->app->bind(OrganizationEventRepositoryInterface::class, OrganizationEventRepository::class);
         $this->app->bind(OrganizationWorkshopRepositoryInterface::class, OrganizationWorkshopRepository::class);
     }
@@ -136,6 +139,20 @@ class OrganizationServiceProvider extends ServiceProvider
 
         RateLimiter::for('organization-dashboard-reset-password', fn (Request $request) => [
             Limit::perMinute(10)->by($request->ip()),
+        ]);
+
+        // Password reset codes. The email alone is also counted, so changing IP address does not give
+        // unlimited requests or guesses for one account. Each bucket key has its own prefix.
+        RateLimiter::for('organization-dashboard-reset-code-request', fn (Request $request) => [
+            Limit::perHour(5)->by('pair:'.$emailKey($request).'|'.$request->ip()),
+            Limit::perHour(20)->by('ip:'.$request->ip()),
+            Limit::perHour(10)->by('email:'.$emailKey($request)),
+        ]);
+
+        RateLimiter::for('organization-dashboard-reset-code-confirm', fn (Request $request) => [
+            Limit::perMinute(10)->by('pair:'.$emailKey($request).'|'.$request->ip()),
+            Limit::perMinute(10)->by('ip:'.$request->ip()),
+            Limit::perHour(30)->by('email:'.$emailKey($request)),
         ]);
 
         // Slows guessing of invitation codes (each invitation also locks its code after 5 wrong tries).

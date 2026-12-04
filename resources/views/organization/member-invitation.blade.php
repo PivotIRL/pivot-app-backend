@@ -22,11 +22,17 @@
         @if ($appLink)
             <a class="button" href="{{ $appLink }}">Open in Pivot app</a>
         @endif
-        <p class="stores">
-            Don't have the app?<br>
-            <a href="{{ $iosStoreUrl }}">App Store</a>
-            <a href="{{ $androidStoreUrl }}">Google Play</a>
-        </p>
+        @if ($iosStoreUrl || $androidStoreUrl)
+            <p class="stores">
+                Don't have the app?<br>
+                @if ($iosStoreUrl)
+                    <a href="{{ $iosStoreUrl }}">App Store</a>
+                @endif
+                @if ($androidStoreUrl)
+                    <a href="{{ $androidStoreUrl }}">Google Play</a>
+                @endif
+            </p>
+        @endif
     @elseif ($state === 'joined')
         <h1>You're already a member</h1>
         <p>You have already joined {{ $organizationName }}. Open the Pivot app to continue.</p>
