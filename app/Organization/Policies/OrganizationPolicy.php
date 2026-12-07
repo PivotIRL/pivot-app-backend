@@ -101,6 +101,26 @@ class OrganizationPolicy
         return $this->allows($user, OrganizationPermission::CODES_MANAGE, $organization);
     }
 
+    public function viewEvents(User $user, Organization $organization): Response
+    {
+        return $this->allows($user, OrganizationPermission::EVENTS_VIEW, $organization);
+    }
+
+    public function manageEvents(User $user, Organization $organization): Response
+    {
+        return $this->allows($user, OrganizationPermission::EVENTS_MANAGE, $organization);
+    }
+
+    public function viewWorkshops(User $user, Organization $organization): Response
+    {
+        return $this->allows($user, OrganizationPermission::WORKSHOPS_VIEW, $organization);
+    }
+
+    public function manageWorkshops(User $user, Organization $organization): Response
+    {
+        return $this->allows($user, OrganizationPermission::WORKSHOPS_MANAGE, $organization);
+    }
+
     public function viewReports(User $user, Organization $organization): Response
     {
         return $this->allows($user, OrganizationPermission::REPORTS_VIEW, $organization);

@@ -2,7 +2,9 @@
 
 use App\Models\Activity;
 use App\Organization\Jobs\ActivateOrganizationContracts;
+use App\Organization\Jobs\AggregateOrganizationDailyMetrics;
 use App\Organization\Jobs\ExpireOrganizationContracts;
+use App\Organization\Jobs\PurgeExpiredOrganizationMetrics;
 use App\Organization\Jobs\ReconcileOrganizationSeats;
 use App\Support\InstructionFormatter;
 use Illuminate\Foundation\Inspiring;
@@ -33,8 +35,11 @@ Artisan::command('activities:normalize-instructions', function () {
     $this->info("Normalized instructions for {$updated} activities.");
 })->purpose('Normalize activities instruction text format and fix common key/format issues.');
 
+// Aggregate yesterday's organization metrics BEFORE raw logs > 30 days are purged.
+Schedule::job(new AggregateOrganizationDailyMetrics)->dailyAt('00:30');
+Schedule::job(new PurgeExpiredOrganizationMetrics)->dailyAt('01:00');
 // Automatically purge app analytics logs older than 30 days every day
-Schedule::command('app:purge-old-usage-logs')->daily();
+Schedule::command('app:purge-old-usage-logs')->dailyAt('02:00');
 Schedule::command('notifications:send-engagement')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('notifications:send-global')->everyMinute()->withoutOverlapping()->runInBackground();
 Schedule::job(new ExpireOrganizationContracts)->daily();

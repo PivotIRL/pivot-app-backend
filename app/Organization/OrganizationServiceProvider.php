@@ -13,26 +13,34 @@ use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationContract;
 use App\Organization\Models\OrganizationDashboardAccount;
 use App\Organization\Models\OrganizationDomain;
+use App\Organization\Models\OrganizationEvent;
 use App\Organization\Models\OrganizationIdentityProvider;
 use App\Organization\Models\OrganizationInvitation;
 use App\Organization\Models\OrganizationMembership;
 use App\Organization\Models\OrganizationRedemptionCode;
 use App\Organization\Models\OrganizationRoleAssignment;
 use App\Organization\Models\OrganizationScimCredential;
+use App\Organization\Models\OrganizationWorkshop;
 use App\Organization\Policies\OrganizationMembershipPolicy;
 use App\Organization\Policies\OrganizationPolicy;
 use App\Organization\Policies\OrganizationRoleAssignmentPolicy;
 use App\Organization\Repositories\Contracts\OrganizationAuditLogRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationDashboardAccountRepositoryInterface;
+use App\Organization\Repositories\Contracts\OrganizationDashboardResetCodeRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationInvitationRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationMembershipRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationRoleAssignmentRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationDomainRepositoryInterface;
+use App\Organization\Repositories\Contracts\OrganizationEventRepositoryInterface;
+use App\Organization\Repositories\Contracts\OrganizationWorkshopRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationRedemptionCodeRepositoryInterface;
 use App\Organization\Repositories\OrganizationAuditLogRepository;
 use App\Organization\Repositories\OrganizationDashboardAccountRepository;
+use App\Organization\Repositories\OrganizationDashboardResetCodeRepository;
 use App\Organization\Repositories\OrganizationDomainRepository;
+use App\Organization\Repositories\OrganizationEventRepository;
+use App\Organization\Repositories\OrganizationWorkshopRepository;
 use App\Organization\Repositories\OrganizationInvitationRepository;
 use App\Organization\Repositories\OrganizationMembershipRepository;
 use App\Organization\Repositories\OrganizationRedemptionCodeRepository;
@@ -60,6 +68,9 @@ class OrganizationServiceProvider extends ServiceProvider
         $this->app->bind(OrganizationRedemptionCodeRepositoryInterface::class, OrganizationRedemptionCodeRepository::class);
         $this->app->bind(OrganizationInvitationRepositoryInterface::class, OrganizationInvitationRepository::class);
         $this->app->bind(OrganizationDashboardAccountRepositoryInterface::class, OrganizationDashboardAccountRepository::class);
+        $this->app->bind(OrganizationDashboardResetCodeRepositoryInterface::class, OrganizationDashboardResetCodeRepository::class);
+        $this->app->bind(OrganizationEventRepositoryInterface::class, OrganizationEventRepository::class);
+        $this->app->bind(OrganizationWorkshopRepositoryInterface::class, OrganizationWorkshopRepository::class);
     }
 
     public function boot(): void
@@ -104,6 +115,8 @@ class OrganizationServiceProvider extends ServiceProvider
             'organization_identity_provider' => OrganizationIdentityProvider::class,
             'organization_scim_credential' => OrganizationScimCredential::class,
             'organization_dashboard_account' => OrganizationDashboardAccount::class,
+            'organization_event' => OrganizationEvent::class,
+            'organization_workshop' => OrganizationWorkshop::class,
         ]);
     }
 
@@ -127,6 +140,29 @@ class OrganizationServiceProvider extends ServiceProvider
         RateLimiter::for('organization-dashboard-reset-password', fn (Request $request) => [
             Limit::perMinute(10)->by($request->ip()),
         ]);
+
+        // Password reset codes. The email alone is also counted, so changing IP address does not give
+        // unlimited requests or guesses for one account. Each bucket key has its own prefix.
+        RateLimiter::for('organization-dashboard-reset-code-request', fn (Request $request) => [
+            Limit::perHour(5)->by('pair:'.$emailKey($request).'|'.$request->ip()),
+            Limit::perHour(20)->by('ip:'.$request->ip()),
+            Limit::perHour(10)->by('email:'.$emailKey($request)),
+        ]);
+
+        RateLimiter::for('organization-dashboard-reset-code-confirm', fn (Request $request) => [
+            Limit::perMinute(10)->by('pair:'.$emailKey($request).'|'.$request->ip()),
+            Limit::perMinute(10)->by('ip:'.$request->ip()),
+            Limit::perHour(30)->by('email:'.$emailKey($request)),
+        ]);
+
+        // Slows guessing of invitation codes (each invitation also locks its code after 5 wrong tries).
+        RateLimiter::for('organization-invitation-accept', fn (Request $request) => [
+            Limit::perMinute(10)->by((string) $request->user()?->getAuthIdentifier()),
+        ]);
+
+        RateLimiter::for('organization-invitation-preview', fn (Request $request) => [
+            Limit::perMinute(30)->by($request->ip()),
+        ]);
     }
 
     private function registerRoutes(): void
@@ -144,5 +180,7 @@ class OrganizationServiceProvider extends ServiceProvider
         Route::middleware('api')
             ->prefix('api/v1')
             ->group(__DIR__.'/Routes/api.php');
+
+        Route::middleware('web')->group(__DIR__.'/Routes/web.php');
     }
 }

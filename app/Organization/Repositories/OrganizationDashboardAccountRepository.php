@@ -46,6 +46,29 @@ class OrganizationDashboardAccountRepository implements OrganizationDashboardAcc
         return $account;
     }
 
+    public function findForUpdate(int $accountId): ?OrganizationDashboardAccount
+    {
+        return OrganizationDashboardAccount::query()
+            ->with('user')
+            ->whereKey($accountId)
+            ->lockForUpdate()
+            ->first();
+    }
+
+    public function clearPasswordIfUnchanged(OrganizationDashboardAccount $account, string $passwordHash): bool
+    {
+        $cleared = OrganizationDashboardAccount::query()
+            ->whereKey($account->id)
+            ->where('password', $passwordHash)
+            ->update(['password' => null, 'password_set_at' => null, 'updated_at' => now()]) === 1;
+
+        if ($cleared) {
+            $account->forceFill(['password' => null, 'password_set_at' => null])->syncOriginal();
+        }
+
+        return $cleared;
+    }
+
     public function recordLogin(OrganizationDashboardAccount $account): OrganizationDashboardAccount
     {
         $account->forceFill(['last_login_at' => now()])->save();

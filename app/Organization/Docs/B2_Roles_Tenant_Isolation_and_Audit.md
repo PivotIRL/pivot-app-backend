@@ -167,6 +167,10 @@ Permissions are defined in `Enums/OrganizationPermission.php`. Which role grants
 | `codes.manage` | ✅ | | ✅ | ✅ | | |
 | `roles.view` | ✅ | ✅ | ✅ | ✅ | | |
 | `roles.manage` | ✅ | | ✅ | ✅ | | |
+| `events.view` | ✅ | ✅ | ✅ | ✅ | | |
+| `events.manage` | ✅ | | ✅ | ✅ | | |
+| `workshops.view` | ✅ | ✅ | ✅ | ✅ | | |
+| `workshops.manage` | ✅ | | ✅ | ✅ | | |
 | `reports.view` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `audit_logs.view` | ✅ | ✅ | ✅ | ✅ | | |
 
@@ -210,6 +214,8 @@ Other helpers on the same service:
 | `viewMembers` / `manageMembers` | `members.view` / `members.manage` |
 | `manageInvitations` | `invitations.manage` |
 | `manageDomains` / `manageCodes` | `domains.manage` / `codes.manage` |
+| `viewEvents` / `manageEvents` | `events.view` / `events.manage` |
+| `viewWorkshops` / `manageWorkshops` | `workshops.view` / `workshops.manage` |
 | `viewReports` | `reports.view` |
 | `viewAuditLogs` | `audit_logs.view` |
 

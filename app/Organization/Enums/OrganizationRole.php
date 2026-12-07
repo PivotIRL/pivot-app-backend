@@ -28,6 +28,10 @@ enum OrganizationRole: string
             Permission::CODES_MANAGE,
             Permission::ROLES_VIEW,
             Permission::ROLES_MANAGE,
+            Permission::EVENTS_VIEW,
+            Permission::EVENTS_MANAGE,
+            Permission::WORKSHOPS_VIEW,
+            Permission::WORKSHOPS_MANAGE,
             Permission::REPORTS_VIEW,
             Permission::AUDIT_LOGS_VIEW,
         ];

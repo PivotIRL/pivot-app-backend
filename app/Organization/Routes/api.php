@@ -7,11 +7,16 @@ use App\Organization\Http\Controllers\OrganizationControlController;
 use App\Organization\Http\Controllers\OrganizationController;
 use App\Organization\Http\Controllers\OrganizationDashboardAuthController;
 use App\Organization\Http\Controllers\OrganizationDomainController;
+use App\Organization\Http\Controllers\OrganizationEventController;
+use App\Organization\Http\Controllers\OrganizationHubController;
 use App\Organization\Http\Controllers\OrganizationInvitationController;
 use App\Organization\Http\Controllers\OrganizationMemberController;
+use App\Organization\Http\Controllers\OrganizationNoticeController;
+use App\Organization\Http\Controllers\OrganizationReportController;
 use App\Organization\Http\Controllers\OrganizationRoleController;
 use App\Organization\Http\Controllers\PermissionCatalogController;
 use App\Organization\Http\Controllers\RedemptionCodeController;
+use App\Organization\Http\Controllers\OrganizationWorkshopController;
 use App\Organization\Http\Controllers\RoleCatalogController;
 use Illuminate\Support\Facades\Route;
 
@@ -41,6 +46,10 @@ Route::prefix('organization/auth')
         Route::post('login', 'login')->middleware('throttle:organization-dashboard-login')->name('login');
         Route::post('forgot-password', 'forgotPassword')->middleware('throttle:organization-dashboard-forgot-password')->name('forgot-password');
         Route::post('reset-password', 'resetPassword')->middleware('throttle:organization-dashboard-reset-password')->name('reset-password');
+
+        // Password reset with an emailed 6-digit code. The link-based endpoints above are unchanged.
+        Route::post('password-reset/request', 'requestResetCode')->middleware('throttle:organization-dashboard-reset-code-request')->name('password-reset.request');
+        Route::post('password-reset/confirm', 'confirmResetCode')->middleware('throttle:organization-dashboard-reset-code-confirm')->name('password-reset.confirm');
     });
 
 Route::middleware(['organization.auth:organization-dashboard', 'organization.dashboard'])->group(function () use ($id) {
@@ -66,6 +75,10 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             'membership' => $id,
             'invitation' => $id,
             'roleAssignment' => $id,
+            'notice' => $id,
+            'event' => $id,
+            'workshop' => $id,
+            'baseline' => $id,
         ])
         ->scopeBindings()
         ->name('organizations.')
@@ -90,7 +103,7 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::post('members/{membership}/restore', [OrganizationMemberController::class, 'restore'])->name('members.restore');
             Route::match(['put', 'patch'], 'members/{membership}', [OrganizationMemberController::class, 'update'])->name('members.update');
             Route::delete('members/{membership}', [OrganizationMemberController::class, 'destroy'])->name('members.destroy');
-            // Soft delete: only a deactivated member; hides them from the list, keeps history and the rejoin block.
+            // Permanent delete in any status; the person may join again later as a new member.
             Route::delete('members/{membership}/remove', [OrganizationMemberController::class, 'remove'])->name('members.remove');
 
             Route::get('invitations', [OrganizationInvitationController::class, 'index'])->name('invitations.index');
@@ -102,8 +115,37 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::post('roles', [OrganizationRoleController::class, 'store'])->name('roles.store');
             Route::delete('roles/{roleAssignment}', [OrganizationRoleController::class, 'destroy'])->name('roles.destroy');
 
+            // Events. Contract kept from the Organization Hub (list: view, writes: updateSettings), with extra
+            // fields, a show route and an image route added. Members see published events through the Hub.
+            Route::get('events', [OrganizationEventController::class, 'index'])->name('events.index');
+            Route::get('events/{event}', [OrganizationEventController::class, 'show'])->name('events.show');
+            Route::post('events', [OrganizationEventController::class, 'store'])->name('events.store');
+            Route::match(['put', 'patch'], 'events/{event}', [OrganizationEventController::class, 'update'])->name('events.update');
+            Route::delete('events/{event}', [OrganizationEventController::class, 'destroy'])->name('events.destroy');
+            Route::post('events/{event}/image', [OrganizationEventController::class, 'uploadImage'])->name('events.image');
+
+            // Workshops
+            Route::get('workshops', [OrganizationWorkshopController::class, 'index'])->name('workshops.index');
+            Route::get('workshops/{workshop}', [OrganizationWorkshopController::class, 'show'])->name('workshops.show');
+            Route::post('workshops', [OrganizationWorkshopController::class, 'store'])->name('workshops.store');
+            Route::patch('workshops/{workshop}', [OrganizationWorkshopController::class, 'update'])->name('workshops.update');
+            Route::delete('workshops/{workshop}', [OrganizationWorkshopController::class, 'destroy'])->name('workshops.destroy');
+            Route::post('workshops/{workshop}/image', [OrganizationWorkshopController::class, 'uploadImage'])->name('workshops.image');
+
             // Audit history
             Route::get('audit-logs', [OrganizationAuditLogController::class, 'index'])->name('audit-logs.index');
+
+            // Notices (Organization Hub)
+            Route::get('notices', [OrganizationNoticeController::class, 'index'])->name('notices.index');
+            Route::post('notices', [OrganizationNoticeController::class, 'store'])->name('notices.store');
+            Route::match(['put', 'patch'], 'notices/{notice}', [OrganizationNoticeController::class, 'update'])->name('notices.update');
+            Route::delete('notices/{notice}', [OrganizationNoticeController::class, 'destroy'])->name('notices.destroy');
+
+            // Privacy-safe Aggregate Reports (B8)
+            Route::get('reports/summary', [OrganizationReportController::class, 'summary'])->name('reports.summary');
+            Route::get('reports/export', [OrganizationReportController::class, 'exportCsv'])->name('reports.export');
+            Route::post('reports/baseline', [OrganizationReportController::class, 'storeBaseline'])->name('reports.baseline.store');
+            Route::post('reports/baseline/{baseline}/lock', [OrganizationReportController::class, 'lockBaseline'])->name('reports.baseline.lock');
 
             // 2. Pivot staff administration of one organization.
             Route::post('suspend', [OrganizationControlController::class, 'suspend'])->name('suspend');
@@ -133,8 +175,22 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
 Route::middleware(['organization.auth:sanctum', 'organization.user'])
     ->prefix('organization')
     ->name('organization.')
-    ->group(function () {
+    ->group(function () use ($id) {
         Route::post('join/work-email', [CorporateJoinController::class, 'workEmail'])->name('join.work-email');
         Route::post('join/code', [CorporateJoinController::class, 'redeemCode'])->name('join.code');
-        Route::post('invitations/accept', [CorporateJoinController::class, 'acceptInvitation'])->name('invitations.accept');
+        Route::post('invitations/accept', [CorporateJoinController::class, 'acceptInvitation'])
+            ->middleware('throttle:organization-invitation-accept')
+            ->name('invitations.accept');
+        Route::get('hub', [OrganizationHubController::class, 'show'])->name('hub.show');
+        Route::post('notices/{notice}/read', [OrganizationHubController::class, 'markNoticeRead'])
+            ->where('notice', $id)
+            ->name('notices.read');
+        Route::post('events/{event}/rsvp', [OrganizationHubController::class, 'toggleEventRsvp'])
+            ->where('event', $id)
+            ->name('events.rsvp');
     });
+
+// Public: the invited person may not have an account yet.
+Route::get('organization/invitations/preview', [OrganizationInvitationController::class, 'preview'])
+    ->middleware('throttle:organization-invitation-preview')
+    ->name('organization.invitations.preview');

@@ -38,12 +38,23 @@ enum AuditAction: string
     case MEMBERSHIPS_RELEASED = 'organization_membership.released';
     case MEMBERSHIP_REMOVED = 'organization_membership.removed';
     case MEMBER_PROFILE_UPDATED = 'organization_membership.profile_updated';
+    // No longer written; kept so existing audit rows still load.
+    case MEMBER_INVITATION_LINK_SENT = 'organization_membership.invitation_link_sent';
 
     case INVITATION_CREATED = 'organization_invitation.created';
     case INVITATION_ACCEPTED = 'organization_invitation.accepted';
     case INVITATION_REVOKED = 'organization_invitation.revoked';
 
     case SEATS_RECONCILED = 'organization.seats_reconciled';
+
+    case ORGANIZATION_EVENT_CREATED = 'organization_event.created';
+    case ORGANIZATION_EVENT_UPDATED = 'organization_event.updated';
+    case ORGANIZATION_EVENT_CANCELLED = 'organization_event.cancelled';
+    case ORGANIZATION_EVENT_DELETED = 'organization_event.deleted';
+    case ORGANIZATION_WORKSHOP_CREATED = 'organization_workshop.created';
+    case ORGANIZATION_WORKSHOP_UPDATED = 'organization_workshop.updated';
+    case ORGANIZATION_WORKSHOP_CANCELLED = 'organization_workshop.cancelled';
+    case ORGANIZATION_WORKSHOP_DELETED = 'organization_workshop.deleted';
 
     case TENANT_ACCESS_DENIED = 'tenant.access_denied';
 
@@ -52,4 +63,8 @@ enum AuditAction: string
     case DASHBOARD_LOGOUT = 'organization_dashboard.logout';
     case DASHBOARD_PASSWORD_SET = 'organization_dashboard.password_set';
     case DASHBOARD_PASSWORD_RESET = 'organization_dashboard.password_reset';
+    case DASHBOARD_RESET_CODE_SENT = 'organization_dashboard.reset_code_sent';
+    case DASHBOARD_RESET_CODE_LOCKED = 'organization_dashboard.reset_code_locked';
+    // First-time dashboard sign-in details (email and generated password) were accepted by the mailer.
+    case SIGN_IN_DETAILS_SENT = 'organization_dashboard.sign_in_details_sent';
 }

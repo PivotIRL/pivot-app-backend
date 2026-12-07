@@ -28,6 +28,10 @@ enum OrganizationPermission: string
     case CODES_MANAGE = 'codes.manage';
     case ROLES_VIEW = 'roles.view';
     case ROLES_MANAGE = 'roles.manage';
+    case EVENTS_VIEW = 'events.view';
+    case EVENTS_MANAGE = 'events.manage';
+    case WORKSHOPS_VIEW = 'workshops.view';
+    case WORKSHOPS_MANAGE = 'workshops.manage';
     case REPORTS_VIEW = 'reports.view';
     case AUDIT_LOGS_VIEW = 'audit_logs.view';
 
@@ -74,6 +78,8 @@ enum OrganizationPermission: string
             self::INVITATIONS_MANAGE => OrganizationPermissionGroup::INVITATIONS,
             self::DOMAINS_MANAGE, self::CODES_MANAGE => OrganizationPermissionGroup::DOMAINS_AND_CODES,
             self::ROLES_VIEW, self::ROLES_MANAGE => OrganizationPermissionGroup::ROLES,
+            self::EVENTS_VIEW, self::EVENTS_MANAGE => OrganizationPermissionGroup::EVENTS,
+            self::WORKSHOPS_VIEW, self::WORKSHOPS_MANAGE => OrganizationPermissionGroup::WORKSHOPS,
             self::REPORTS_VIEW => OrganizationPermissionGroup::REPORTS,
             self::AUDIT_LOGS_VIEW => OrganizationPermissionGroup::AUDIT_LOGS,
         };
@@ -99,6 +105,10 @@ enum OrganizationPermission: string
             self::CODES_MANAGE => 'Manage redemption codes',
             self::ROLES_VIEW => 'View roles',
             self::ROLES_MANAGE => 'Manage roles',
+            self::EVENTS_VIEW => 'View events',
+            self::EVENTS_MANAGE => 'Manage events',
+            self::WORKSHOPS_VIEW => 'View workshops',
+            self::WORKSHOPS_MANAGE => 'Manage workshops',
             self::REPORTS_VIEW => 'View reports',
             self::AUDIT_LOGS_VIEW => 'View audit logs',
         };
@@ -124,6 +134,10 @@ enum OrganizationPermission: string
             self::CODES_MANAGE => 'Create and revoke redemption codes.',
             self::ROLES_VIEW => "View who holds each of the organization's roles.",
             self::ROLES_MANAGE => 'Assign and revoke roles ranked below your own.',
+            self::EVENTS_VIEW => "View the organization's events.",
+            self::EVENTS_MANAGE => 'Create, edit and delete events.',
+            self::WORKSHOPS_VIEW => "View the organization's workshops.",
+            self::WORKSHOPS_MANAGE => 'Create, edit and delete workshops.',
             self::REPORTS_VIEW => "View the organization's reports.",
             self::AUDIT_LOGS_VIEW => "View the organization's audit history.",
         };
@@ -152,6 +166,10 @@ enum OrganizationPermission: string
             self::CODES_MANAGE => "You do not have permission to manage this organization's redemption codes.",
             self::ROLES_VIEW => "You do not have permission to view this organization's roles.",
             self::ROLES_MANAGE => "You do not have permission to manage this organization's roles.",
+            self::EVENTS_VIEW => "You do not have permission to view this organization's events.",
+            self::EVENTS_MANAGE => "You do not have permission to manage this organization's events.",
+            self::WORKSHOPS_VIEW => "You do not have permission to view this organization's workshops.",
+            self::WORKSHOPS_MANAGE => "You do not have permission to manage this organization's workshops.",
             self::REPORTS_VIEW => "You do not have permission to view this organization's reports.",
             self::AUDIT_LOGS_VIEW => "You do not have permission to view this organization's audit logs.",
         };

@@ -3,13 +3,15 @@
 namespace App\Organization\Services;
 
 use App\Models\User;
+use App\Organization\Enums\OrganizationRole;
+use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationDashboardAccount;
 use App\Organization\Repositories\Contracts\OrganizationDashboardAccountRepositoryInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Creates dashboard accounts for eligible users and sends their first-time password setup link.
+ * Creates dashboard accounts for eligible users and sends their first-time sign-in email.
  */
 class OrganizationDashboardProvisioningService
 {
@@ -17,14 +19,25 @@ class OrganizationDashboardProvisioningService
         protected OrganizationDashboardAccountRepositoryInterface $accounts,
         protected OrganizationDashboardPasswordService $passwords,
         protected OrganizationAccessService $access,
+        protected OrganizationSignInDetailsService $signInDetails,
     ) {}
 
     /**
      * Safe to call inside a transaction: the email is only sent after it commits, and a mail
-     * failure never fails the role change. The user can request a new link with forgot-password.
+     * failure never fails the role change. The user can still use forgot-password.
+     *
+     * An account that has no password yet gets:
+     * - its sign-in details (email and a generated password) when an organization and a dashboard role
+     *   are given, as when an organization role is assigned or an admin invitation is accepted;
+     * - otherwise the setup link, as before (Pivot staff roles and the provisioning command).
+     * An account that already has a password, or is disabled, gets no email.
      */
-    public function provision(User $user): ?OrganizationDashboardAccount
-    {
+    public function provision(
+        User $user,
+        ?Organization $organization = null,
+        ?OrganizationRole $role = null,
+        ?User $actor = null,
+    ): ?OrganizationDashboardAccount {
         $account = $this->accounts->firstOrCreateForUser($user);
 
         if (! $account) {
@@ -36,7 +49,11 @@ class OrganizationDashboardProvisioningService
         }
 
         if (! $account->hasPassword() && ! $account->isDisabled()) {
-            DB::afterCommit(fn () => rescue(fn () => $this->passwords->sendLink($account)));
+            $sendSignInDetails = $organization !== null && $role !== null && $role->isAdministrative();
+
+            DB::afterCommit(fn () => rescue(fn () => $sendSignInDetails
+                ? $this->signInDetails->sendDashboardDetails($account, $organization, $role, $actor)
+                : $this->passwords->sendLink($account)));
         }
 
         return $account;

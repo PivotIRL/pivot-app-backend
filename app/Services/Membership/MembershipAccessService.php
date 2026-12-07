@@ -5,6 +5,7 @@ namespace App\Services\Membership;
 use App\Models\Hobby;
 use App\Models\User;
 use App\Models\Users;
+use App\Organization\Services\OrganizationEntitlementResolver;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -62,8 +63,32 @@ class MembershipAccessService
         $legacyAll = (bool) ($row->legacy_all_categories ?? false);
 
         $plans = app(MembershipPlanCatalog::class)->plans();
-        $limits = $effective === null ? config('membership.legacy_free_limits') : $plans[$effective]['limits'];
-        if ($legacyAll && $effective !== null) $limits['category_count'] = null;
+        $hasActivePersonalSubscription = in_array($status, ['active', 'trial'], true) && $effective !== null;
+        $productId = $row->product_id ?? ($legacyPaid ? $legacySubscription->product_id : null);
+        $organizationPayload = null;
+
+        $orgAccess = app(OrganizationEntitlementResolver::class)->resolveActive(
+            user: $user,
+            now: $now,
+            plans: $plans,
+            hasActivePersonalSubscription: $hasActivePersonalSubscription,
+        );
+
+        if ($orgAccess !== null) {
+            $selected = $orgAccess['effective_package'];
+            $effective = $orgAccess['effective_package'];
+            $path = null;
+            $status = 'active';
+            $source = 'organization';
+            $productId = null;
+            $trialEnds = null;
+            $accessEnds = $orgAccess['access_ends_at'];
+            $limits = $orgAccess['limits'];
+            $organizationPayload = $orgAccess['organization'];
+        } else {
+            $limits = $effective === null ? config('membership.legacy_free_limits') : $plans[$effective]['limits'];
+            if ($legacyAll && $effective !== null) $limits['category_count'] = null;
+        }
         $categoryIds = $this->selectedCategoryIds($user, $limits['category_count']);
 
         $ack = DB::table('membership_announcement_acknowledgements')
@@ -78,7 +103,7 @@ class MembershipAccessService
             'payment_path' => $path,
             'access_status' => $status,
             'access_source' => $source,
-            'product_id' => $row->product_id ?? ($legacyPaid ? $legacySubscription->product_id : null),
+            'product_id' => $productId,
             'trial_ends_at' => $trialEnds ? Carbon::parse($trialEnds)->utc()->toISOString() : null,
             'access_ends_at' => $accessEnds ? Carbon::parse($accessEnds)->utc()->toISOString() : null,
             'trial_eligible' => ! $trial || $trial->status === 'eligible',
@@ -89,6 +114,7 @@ class MembershipAccessService
             'limits' => $limits,
             'plan_catalog' => ['schema_version' => 1, 'plans' => $plans],
             'announcement' => ['version' => self::ANNOUNCEMENT_VERSION, 'required' => $eligibleFree && ! $ack],
+            'organization' => $organizationPayload,
         ];
     }
 

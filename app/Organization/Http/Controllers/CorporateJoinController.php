@@ -33,7 +33,7 @@ class CorporateJoinController extends Controller
 
     public function acceptInvitation(AcceptOrganizationInvitationRequest $request): JsonResponse
     {
-        return $this->respond($request, $this->onboarding->acceptInvitation($request->user(), $request->token()));
+        return $this->respond($request, $this->onboarding->acceptInvitation($request->user(), $request->token(), $request->code()));
     }
 
     // 201 when a seat was taken now, 200 when the user was already a member.

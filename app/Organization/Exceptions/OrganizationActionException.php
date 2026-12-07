@@ -2,6 +2,7 @@
 
 namespace App\Organization\Exceptions;
 
+use App\Organization\Enums\ActivityStatus;
 use App\Organization\Enums\MembershipStatus;
 use App\Organization\Enums\OrganizationStatus;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -61,9 +62,29 @@ class OrganizationActionException extends HttpException
         return new self(409, "A membership with status '{$current->value}' cannot be {$action}.");
     }
 
+    public static function memberSuspendedUseRestore(): self
+    {
+        return new self(409, 'This member is suspended. Restore their membership instead of inviting them.');
+    }
+
     public static function alreadyActiveMember(): self
     {
         return new self(409, 'This person is already an active member of this organization.');
+    }
+
+    public static function activityEnded(string $type): self
+    {
+        return new self(409, "This {$type} has ended and can no longer be edited.");
+    }
+
+    public static function imageNotStored(): self
+    {
+        return new self(500, 'The image could not be saved. Please try again.');
+    }
+
+    public static function invalidActivityStatusChange(string $type, ActivityStatus $from, ActivityStatus $to): self
+    {
+        return new self(409, "A {$from->value} {$type} cannot be changed to {$to->value}.");
     }
 
     public static function invitationNotPending(): self
