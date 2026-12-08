@@ -7,39 +7,53 @@ use App\Organization\Http\Requests\ListOrganizationActivitiesRequest;
 use App\Organization\Http\Requests\UploadOrganizationActivityImageRequest;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationEvent;
+use App\Organization\Services\OrganizationAccessService;
 use App\Organization\Services\OrganizationEventInput;
 use App\Organization\Services\OrganizationEventService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Dashboard endpoints for events. They keep the Organization Hub's contract: the policy checks (view to read,
- * updateSettings to write), string IDs, an unpaginated list and a 200 message on delete. The newer fields,
- * the show route and the image route are additions.
+ * Dashboard endpoints for events. They keep the Organization Hub's contract: the policy checks (readEvents,
+ * which still allows everyone with organization.view, to read; updateSettings to write), string IDs, an
+ * unpaginated list and a 200 message on delete. The newer fields, the show route and the image route are additions.
+ *
+ * Members (read-only access) only reach index and show. They see no drafts, no event hidden from the Hub
+ * and no creator; a hidden event answers 404 exactly like a missing one.
  */
 class OrganizationEventController extends Controller
 {
     public function __construct(
         protected OrganizationEventService $events,
+        protected OrganizationAccessService $access,
     ) {}
 
     public function index(ListOrganizationActivitiesRequest $request, Organization $organization): JsonResponse
     {
-        Gate::authorize('view', $organization);
+        Gate::authorize('readEvents', $organization);
 
-        $events = $this->events->all($organization, $request->status(), $request->timeframe(), $request->search());
+        $membersView = $this->access->hasMemberAccessOnly($request->user(), $organization);
+
+        $events = $this->events->all($organization, $request->status(), $request->timeframe(), $request->search(), $membersView);
 
         return response()->json([
-            'data' => $events->map(fn (OrganizationEvent $event) => $event->toDashboardArray())->values(),
+            'data' => $events->map(fn (OrganizationEvent $event) => $event->toDashboardArray(withCreator: ! $membersView))->values(),
         ]);
     }
 
-    public function show(Organization $organization, OrganizationEvent $event): JsonResponse
+    public function show(Request $request, Organization $organization, OrganizationEvent $event): JsonResponse
     {
-        Gate::authorize('view', $organization);
+        Gate::authorize('readEvents', $organization);
 
-        return $this->respond($this->events->show($event));
+        $membersView = $this->access->hasMemberAccessOnly($request->user(), $organization);
+
+        if ($membersView && ! $event->isReadableByMembers()) {
+            throw (new ModelNotFoundException)->setModel(OrganizationEvent::class, [$event->getKey()]);
+        }
+
+        return response()->json(['data' => $this->events->show($event)->toDashboardArray(withCreator: ! $membersView)]);
     }
 
     public function store(Request $request, Organization $organization): JsonResponse

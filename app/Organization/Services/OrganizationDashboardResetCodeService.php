@@ -4,6 +4,7 @@ namespace App\Organization\Services;
 
 use App\Organization\Data\IssuedResetCode;
 use App\Organization\Enums\AuditAction;
+use App\Organization\Enums\MembershipStatus;
 use App\Organization\Exceptions\OrganizationDashboardAuthException;
 use App\Organization\Mail\OrganizationDashboardResetCodeMail;
 use App\Organization\Models\OrganizationDashboardAccount;
@@ -28,6 +29,10 @@ use function Illuminate\Support\defer;
  *
  * Separate from the link-based reset in OrganizationDashboardPasswordService, which is unchanged.
  *
+ * Members (read-only dashboard access) also set their first password here: a request for a member's email
+ * creates their account without a password if they have none, and confirming the code sets the password.
+ * Accounts with dashboard roles that are still pending setup keep receiving the setup link instead.
+ *
  * - Only a keyed hash of the code is stored. The plain code only exists in memory and in the email.
  * - Lock order is always the account row first, then its code row.
  * - A wrong code is counted inside a transaction that commits, and the failure is thrown afterwards,
@@ -43,6 +48,7 @@ class OrganizationDashboardResetCodeService
         protected OrganizationDashboardResetCodeRepositoryInterface $codes,
         protected OrganizationDashboardPasswordService $passwords,
         protected AuditLogger $audit,
+        protected OrganizationAccessService $access,
     ) {}
 
     /**
@@ -150,15 +156,16 @@ class OrganizationDashboardResetCodeService
 
     private function handleRequest(string $email, CarbonInterface $requestedAt, ?string $ipAddress): void
     {
-        $account = $this->accounts->findByEmail($email);
+        $account = $this->accounts->findByEmail($email) ?? $this->createMemberAccount($email);
 
         if (! $account || $account->isDisabled()) {
             return;
         }
 
-        // Pending first-time setup keeps the existing setup-link email, and no code is issued.
-        // sendLink() is synchronous, so this does not nest a second defer().
-        if (! $account->hasPassword()) {
+        // Pending first-time setup keeps the existing setup-link email, and no code is issued, except for
+        // members, who set their first password with a code. sendLink() is synchronous, so this does not
+        // nest a second defer().
+        if (! $account->hasPassword() && ! $this->setsFirstPasswordWithCode($account)) {
             $this->passwords->sendLink($account);
 
             return;
@@ -196,7 +203,9 @@ class OrganizationDashboardResetCodeService
         return DB::transaction(function () use ($account, $code, $password) {
             $locked = $this->codes->lockAccount($account->id);
 
-            if ($locked === null || $locked->isDisabled() || ! $locked->hasPassword()) {
+            if ($locked === null
+                || $locked->isDisabled()
+                || (! $locked->hasPassword() && ! $this->setsFirstPasswordWithCode($locked))) {
                 $this->spendComparableTime($code);
 
                 return false;
@@ -222,13 +231,16 @@ class OrganizationDashboardResetCodeService
                 return false;
             }
 
+            $firstPassword = ! $locked->hasPassword();
+
             $this->accounts->setPassword($locked, $password);
             $this->accounts->revokeTokens($locked);
             $this->codes->delete($row);
             $this->clearLinkTokens($locked);
 
+            // A member's first password is a setup, recorded as the setup link records it.
             $this->audit->record(
-                action: AuditAction::DASHBOARD_PASSWORD_RESET,
+                action: $firstPassword ? AuditAction::DASHBOARD_PASSWORD_SET : AuditAction::DASHBOARD_PASSWORD_RESET,
                 target: $locked,
                 metadata: ['method' => 'code'],
                 actor: $locked->user,
@@ -262,6 +274,43 @@ class OrganizationDashboardResetCodeService
     }
 
     /**
+     * A member with read-only dashboard access and no dashboard role sets their first password with a code.
+     * Anyone holding a dashboard role (or a Pivot role) keeps the setup link, as before.
+     */
+    private function setsFirstPasswordWithCode(OrganizationDashboardAccount $account): bool
+    {
+        $user = $account->user;
+
+        return $user !== null
+            && ! $this->access->hasAdministrativeDashboardAccess($user)
+            && $this->access->hasMemberDashboardAccess($user);
+    }
+
+    /**
+     * Creates the account, without a password, for a member who has none yet, so existing members are
+     * covered without a backfill. Nobody else gets an account here. Returns null when the email does not
+     * belong to such a member, or when the user's account was created under another email.
+     */
+    private function createMemberAccount(string $email): ?OrganizationDashboardAccount
+    {
+        $user = $this->accounts->findUserByEmail($email);
+
+        if ($user === null
+            || $this->access->hasAdministrativeDashboardAccess($user)
+            || ! $this->access->hasMemberDashboardAccess($user)) {
+            return null;
+        }
+
+        $account = $this->accounts->firstOrCreateForUser($user);
+
+        if ($account === null || $account->email !== Str::lower(trim($email))) {
+            return null;
+        }
+
+        return $account->setRelation('user', $user);
+    }
+
+    /**
      * Deletes any outstanding reset or setup link token for this account. It runs on the default database
      * connection, the one the surrounding transaction uses, so it commits or rolls back with the reset.
      */
@@ -282,7 +331,8 @@ class OrganizationDashboardResetCodeService
         hash_equals(OrganizationDashboardResetCode::hashFor(0, '000000'), OrganizationDashboardResetCode::hashFor(0, $code));
     }
 
-    // Shown in the email only when the person has exactly one organization.
+    // Shown in the email only when the person has exactly one organization. A member with no role
+    // assignment is named after the organization they are active in.
     private function organizationNameFor(OrganizationDashboardAccount $account): ?string
     {
         $names = $account->user->organizationRoleAssignments()
@@ -292,6 +342,12 @@ class OrganizationDashboardResetCodeService
             ->pluck('organization.name')
             ->filter()
             ->unique();
+
+        if ($names->isEmpty()) {
+            return $this->access->hasMemberDashboardAccess($account->user)
+                ? $account->user->organizationMemberships()->where('status', MembershipStatus::ACTIVE)->first()?->organization?->name
+                : null;
+        }
 
         return $names->count() === 1 ? $names->first() : null;
     }

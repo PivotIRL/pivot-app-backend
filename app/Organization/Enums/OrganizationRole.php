@@ -32,6 +32,8 @@ enum OrganizationRole: string
             Permission::EVENTS_MANAGE,
             Permission::WORKSHOPS_VIEW,
             Permission::WORKSHOPS_MANAGE,
+            Permission::NOTICES_VIEW,
+            Permission::NOTICES_MANAGE,
             Permission::REPORTS_VIEW,
             Permission::AUDIT_LOGS_VIEW,
         ];
@@ -39,7 +41,8 @@ enum OrganizationRole: string
         return match ($this) {
             self::ORG_OWNER, self::ORG_ADMIN => $administration,
             self::ORG_ANALYST => [Permission::ORGANIZATION_VIEW, Permission::REPORTS_VIEW],
-            self::ORG_MEMBER => [],
+            // Read only, and only for a member who holds no dashboard role here (see OrganizationAccessService).
+            self::ORG_MEMBER => [Permission::EVENTS_VIEW, Permission::WORKSHOPS_VIEW, Permission::NOTICES_VIEW],
         };
     }
 
@@ -59,8 +62,17 @@ enum OrganizationRole: string
             self::ORG_OWNER => "The customer's account owner. Full administration of their own organization; can assign Admin, Analyst and Member roles.",
             self::ORG_ADMIN => 'Day-to-day administrator. Same permissions as the Owner, but can only assign Analyst and Member roles.',
             self::ORG_ANALYST => 'Customer staff who only need reports. Can view the organization and its reports.',
-            self::ORG_MEMBER => 'An employee using the mobile app. Has no Organization Dashboard access.',
+            self::ORG_MEMBER => 'An employee using the mobile app. Can view published events, workshops and notices in the Organization Dashboard; cannot change anything.',
         };
+    }
+
+    /**
+     * Whether the role gives any Organization Dashboard access. Every role does now; ORG_MEMBER only reads
+     * events, workshops and notices.
+     */
+    public function canAccessDashboard(): bool
+    {
+        return $this->permissions() !== [];
     }
 
     public function grants(Permission $permission): bool
@@ -87,7 +99,8 @@ enum OrganizationRole: string
     }
 
     /**
-     * Roles that may use the Corporate Admin portal. ORG_MEMBER is mobile access only.
+     * Roles that administer the organization in the dashboard. ORG_MEMBER is not one of them: an active
+     * member only gets read-only access to events, workshops and notices.
      */
     public function isAdministrative(): bool
     {

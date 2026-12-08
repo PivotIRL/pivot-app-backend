@@ -32,6 +32,8 @@ enum OrganizationPermission: string
     case EVENTS_MANAGE = 'events.manage';
     case WORKSHOPS_VIEW = 'workshops.view';
     case WORKSHOPS_MANAGE = 'workshops.manage';
+    case NOTICES_VIEW = 'notices.view';
+    case NOTICES_MANAGE = 'notices.manage';
     case REPORTS_VIEW = 'reports.view';
     case AUDIT_LOGS_VIEW = 'audit_logs.view';
 
@@ -80,6 +82,7 @@ enum OrganizationPermission: string
             self::ROLES_VIEW, self::ROLES_MANAGE => OrganizationPermissionGroup::ROLES,
             self::EVENTS_VIEW, self::EVENTS_MANAGE => OrganizationPermissionGroup::EVENTS,
             self::WORKSHOPS_VIEW, self::WORKSHOPS_MANAGE => OrganizationPermissionGroup::WORKSHOPS,
+            self::NOTICES_VIEW, self::NOTICES_MANAGE => OrganizationPermissionGroup::NOTICES,
             self::REPORTS_VIEW => OrganizationPermissionGroup::REPORTS,
             self::AUDIT_LOGS_VIEW => OrganizationPermissionGroup::AUDIT_LOGS,
         };
@@ -109,6 +112,8 @@ enum OrganizationPermission: string
             self::EVENTS_MANAGE => 'Manage events',
             self::WORKSHOPS_VIEW => 'View workshops',
             self::WORKSHOPS_MANAGE => 'Manage workshops',
+            self::NOTICES_VIEW => 'View notices',
+            self::NOTICES_MANAGE => 'Manage notices',
             self::REPORTS_VIEW => 'View reports',
             self::AUDIT_LOGS_VIEW => 'View audit logs',
         };
@@ -138,6 +143,8 @@ enum OrganizationPermission: string
             self::EVENTS_MANAGE => 'Create, edit and delete events.',
             self::WORKSHOPS_VIEW => "View the organization's workshops.",
             self::WORKSHOPS_MANAGE => 'Create, edit and delete workshops.',
+            self::NOTICES_VIEW => "View the organization's notices.",
+            self::NOTICES_MANAGE => 'Create, edit and delete notices.',
             self::REPORTS_VIEW => "View the organization's reports.",
             self::AUDIT_LOGS_VIEW => "View the organization's audit history.",
         };
@@ -170,6 +177,8 @@ enum OrganizationPermission: string
             self::EVENTS_MANAGE => "You do not have permission to manage this organization's events.",
             self::WORKSHOPS_VIEW => "You do not have permission to view this organization's workshops.",
             self::WORKSHOPS_MANAGE => "You do not have permission to manage this organization's workshops.",
+            self::NOTICES_VIEW => "You do not have permission to view this organization's notices.",
+            self::NOTICES_MANAGE => "You do not have permission to manage this organization's notices.",
             self::REPORTS_VIEW => "You do not have permission to view this organization's reports.",
             self::AUDIT_LOGS_VIEW => "You do not have permission to view this organization's audit logs.",
         };

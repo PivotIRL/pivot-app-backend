@@ -59,7 +59,7 @@ All test runs were against a throwaway PostgreSQL server (port 55432, database `
 | 7 | "Every record needs an image", but the image is uploaded after create. Must publishing require one? | No. The API does not enforce it. |
 | 8 | Can the image of an ended record be replaced? | No. Return `409`, the same as edit. |
 | 9 | Can an ended record be deleted? | Yes. |
-| 10 | Which roles get the new permissions? | Owner and Admin get all four. Pivot Super Admin gets all. Pivot Support gets the two view permissions. Analyst and Member get none. |
+| 10 | Which roles get the new permissions? | Owner and Admin get all four. Pivot Super Admin gets all. Pivot Support gets the two view permissions. Analyst and Member get none. **Changed 2026-12-07:** Member gets the two view permissions (read only, published records, no creator); Analyst is unchanged. See "Member (read-only) access" in events-and-workshops-api.md. **Extended 2026-12-08 to Organization Notices:** new `notices.view` (Owner, Admin, Super Admin, Support, Member) and `notices.manage` (Owner, Admin, Super Admin). Members read only published, unexpired notices, the same as the mobile Hub; Analyst still reads notices through `organization.view`. See organization-notices-api.md. |
 | 11 | Must dates include a timezone? | Yes. `Z` or an offset is required, and values without one are rejected. Dates are converted to UTC. |
 | 12 | Can an admin end a running record early? | Yes, by moving `ends_at` to a past time that is still after `starts_at`. The record is then ended and locked (`409` on edits). |
 | 13 | Single records inside `data`? | Yes, as the spec says. The app turns wrapping off globally, so events and workshops turn it back on for their own resources. |

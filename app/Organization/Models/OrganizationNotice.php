@@ -3,6 +3,8 @@
 namespace App\Organization\Models;
 
 use App\Models\User;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +39,27 @@ class OrganizationNotice extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * What members see, in the mobile Hub and in the dashboard: published (no publish time, or one that has
+     * passed) and not expired (no expiry, or one still ahead).
+     */
+    public function scopePublishedAndUnexpired(Builder $query, ?CarbonInterface $at = null): void
+    {
+        $at ??= now();
+
+        $query->where(fn ($q) => $q->whereNull('published_at')->orWhere('published_at', '<=', $at))
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $at));
+    }
+
+    /** The same rule as scopePublishedAndUnexpired(), for a notice already loaded. */
+    public function isPublishedAndUnexpired(?CarbonInterface $at = null): bool
+    {
+        $at ??= now();
+
+        return ($this->published_at === null || $this->published_at->lessThanOrEqualTo($at))
+            && ($this->expires_at === null || $this->expires_at->greaterThan($at));
     }
 
     public function toApiArray(?bool $isRead = null): array

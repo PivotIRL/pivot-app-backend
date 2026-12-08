@@ -122,13 +122,44 @@ class OrganizationDashboardAuthTest extends TestCase
             ->assertJsonValidationErrors(['email', 'password']);
     }
 
-    public function test_org_member_cannot_log_in(): void
+    public function test_an_active_member_can_log_in(): void
     {
-        $user = $this->makeOrgUser(Organization::factory()->create(), OrganizationRole::ORG_MEMBER);
+        $user = $this->makeMember(Organization::factory()->create());
+
+        $this->dashboardLogin($this->makeDashboardAccount($user))
+            ->assertOk()
+            ->assertJsonPath('organizations.0.roles', ['ORG_MEMBER'])
+            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view']);
+    }
+
+    #[DataProvider('membersWithoutAccess')]
+    public function test_a_member_without_current_access_cannot_log_in(callable $makeMember): void
+    {
+        $user = $makeMember($this);
 
         $this->dashboardLogin($this->makeDashboardAccount($user))
             ->assertForbidden()
             ->assertExactJson(['message' => 'You do not have access to the Organization Dashboard.']);
+    }
+
+    public static function membersWithoutAccess(): array
+    {
+        return [
+            'suspended membership' => [function (self $test) {
+                $user = $test->makeMember(Organization::factory()->create());
+                $user->organizationMemberships()->update(['status' => MembershipStatus::SUSPENDED]);
+
+                return $user;
+            }],
+            'suspended organization' => [fn (self $test) => $test->makeMember(Organization::factory()->suspended()->create())],
+            'expired organization' => [fn (self $test) => $test->makeMember(Organization::factory()->create(['status' => OrganizationStatus::EXPIRED]))],
+            'org member role without a membership' => [function (self $test) {
+                $user = $test->makeUser();
+                $test->grantRole($user, Organization::factory()->create(), OrganizationRole::ORG_MEMBER);
+
+                return $user;
+            }],
+        ];
     }
 
     public function test_user_with_no_role_cannot_log_in(): void
@@ -301,11 +332,27 @@ class OrganizationDashboardAuthTest extends TestCase
         $token = $this->dashboardToken($account);
         $assignment = $account->user->organizationRoleAssignments()->sole();
 
+        $organization = $assignment->organization;
+        $membership = $account->user->organizationMemberships()->sole();
+
+        // Without the role, the user is still an active member: read-only member access only.
         $assignment->update(['revoked_at' => now()]);
+        $this->bearer($token)->getJson('/api/v1/organization/me')
+            ->assertOk()
+            ->assertJsonPath('organizations.0.roles', ['ORG_MEMBER'])
+            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view']);
+        $this->bearer($token)->getJson("/api/v1/organizations/{$organization->id}/members")->assertForbidden();
+
+        // Without the role and with the membership suspended, the token no longer works.
+        $membership->update(['status' => MembershipStatus::SUSPENDED]);
         $this->bearer($token)->getJson('/api/v1/organization/me')->assertForbidden();
 
         $assignment->update(['revoked_at' => null]);
-        $this->bearer($token)->getJson('/api/v1/organization/me')->assertOk();
+        $membership->update(['status' => MembershipStatus::ACTIVE]);
+        $this->bearer($token)->getJson('/api/v1/organization/me')
+            ->assertOk()
+            ->assertJsonPath('organizations.0.roles', ['ORG_ADMIN']);
+        $this->bearer($token)->getJson("/api/v1/organizations/{$organization->id}/members")->assertOk();
 
         $account->forceFill(['disabled_at' => now()])->save();
         $this->bearer($token)->getJson('/api/v1/organization/me')

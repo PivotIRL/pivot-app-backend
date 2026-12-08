@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Organization\Data\CorporateAccessSummary;
 use App\Organization\Data\CorporateOrganizationAccess;
 use App\Organization\Enums\OrganizationRole;
+use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationDashboardAccount;
 use App\Organization\Repositories\Contracts\OrganizationRepositoryInterface;
 
@@ -33,10 +34,7 @@ class CorporateAccessService
                 ->map(fn ($organization) => new CorporateOrganizationAccess(
                     organization: $organization,
                     membership: $organization->memberships->first(),
-                    roles: $this->access->rolesIn($user, $organization)
-                        ->sortByDesc(fn (OrganizationRole $role) => $role->rank())
-                        ->values()
-                        ->all(),
+                    roles: $this->rolesFor($user, $organization),
                     permissions: $this->access->permissionsIn($user, $organization),
                     canAccessDashboard: true,
                 ))->values()->all(),
@@ -46,5 +44,22 @@ class CorporateAccessService
                 ->values()
                 ->all(),
         );
+    }
+
+    /**
+     * Usable roles, highest first. A member with read-only access usually has no ORG_MEMBER assignment
+     * (the active membership is what makes them a member), so it is listed here explicitly.
+     *
+     * @return list<OrganizationRole>
+     */
+    private function rolesFor(User $user, Organization $organization): array
+    {
+        $roles = $this->access->rolesIn($user, $organization);
+
+        if ($this->access->hasMemberAccessOnly($user, $organization) && ! $roles->contains(OrganizationRole::ORG_MEMBER)) {
+            $roles = $roles->push(OrganizationRole::ORG_MEMBER);
+        }
+
+        return $roles->sortByDesc(fn (OrganizationRole $role) => $role->rank())->values()->all();
     }
 }

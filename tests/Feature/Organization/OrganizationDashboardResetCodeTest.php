@@ -5,6 +5,7 @@ namespace Tests\Feature\Organization;
 use App\Models\User;
 use App\Organization\Enums\AuditAction;
 use App\Organization\Enums\OrganizationRole;
+use App\Organization\Enums\PivotRole;
 use App\Organization\Mail\OrganizationDashboardPasswordMail;
 use App\Organization\Mail\OrganizationDashboardResetCodeMail;
 use App\Organization\Models\Organization;
@@ -31,16 +32,17 @@ use Tests\TestCase;
 use Throwable;
 
 /**
- * Password reset with an emailed 6-digit code: POST organization/auth/password-reset/request and /confirm.
+ * Password reset with an emailed 6-digit code: POST organization/auth/forgot-password and /reset-password
+ * (the code endpoints took over these paths in c2a9ee4). Members also set their first password this way.
  * Parallel-request behaviour is in OrganizationDashboardResetCodeConcurrencyTest.
  */
 class OrganizationDashboardResetCodeTest extends TestCase
 {
     use BuildsOrganizationActors, RefreshDatabase;
 
-    private const REQUEST = '/api/v1/organization/auth/password-reset/request';
+    private const REQUEST = '/api/v1/organization/auth/forgot-password';
 
-    private const CONFIRM = '/api/v1/organization/auth/password-reset/confirm';
+    private const CONFIRM = '/api/v1/organization/auth/reset-password';
 
     private const NEW_PASSWORD = 'Another-Pass-456!';
 
@@ -266,6 +268,123 @@ class OrganizationDashboardResetCodeTest extends TestCase
         Mail::assertNotSent(OrganizationDashboardResetCodeMail::class);
         $this->assertNull($this->codeRow($account));
         $this->assertGenericFailure($this->confirm($account->email, '123456'));
+    }
+
+    // --- Members: first password with a code ---
+
+    public function test_a_member_without_an_account_sets_a_first_password_with_a_code_and_can_sign_in(): void
+    {
+        $organization = Organization::factory()->create(['name' => 'Acme Health']);
+        $member = $this->makeMember($organization);
+
+        $this->requestCode(strtoupper($member->email))->assertOk()->assertExactJson(['message' => self::REQUEST_OK]);
+
+        $account = OrganizationDashboardAccount::query()->where('user_id', $member->id)->sole();
+        $this->assertSame(strtolower($member->email), $account->email);
+        Mail::assertNotSent(OrganizationDashboardPasswordMail::class);
+        $mail = $this->lastCodeMail($account);
+        $this->assertSame('Acme Health', $mail->organizationName);
+        $this->assertFalse($account->fresh()->hasPassword());
+
+        $this->confirm($account->email, $mail->code)->assertOk()->assertExactJson(['message' => self::CONFIRM_OK]);
+
+        $account->refresh();
+        $this->assertTrue(Hash::check(self::NEW_PASSWORD, $account->password));
+        $this->assertNotNull($account->password_set_at);
+        $this->assertNull($this->codeRow($account));
+        $log = OrganizationAuditLog::query()->where('action', AuditAction::DASHBOARD_PASSWORD_SET->value)->sole();
+        $this->assertSame(['method' => 'code'], $log->metadata);
+        $this->assertSame($member->id, $log->actor_user_id);
+
+        $token = $this->freshRequest()->postJson('/api/v1/organization/auth/login', [
+            'email' => $account->email,
+            'password' => self::NEW_PASSWORD,
+        ])->assertOk()->assertJsonPath('organizations.0.roles', ['ORG_MEMBER'])->json('access_token');
+
+        $this->freshRequest()->withToken($token)
+            ->getJson("/api/v1/organizations/{$organization->id}/events")
+            ->assertOk();
+        $this->freshRequest()->withToken($token)
+            ->postJson("/api/v1/organizations/{$organization->id}/events", [])
+            ->assertForbidden();
+    }
+
+    public function test_a_member_whose_account_is_pending_setup_gets_a_code_not_a_link(): void
+    {
+        $member = $this->makeMember(Organization::factory()->create());
+        $account = $this->makeDashboardAccount($member, withPassword: false);
+
+        $code = $this->issueCode($account);
+
+        Mail::assertNotSent(OrganizationDashboardPasswordMail::class);
+        $this->confirm($account->email, $code)->assertOk();
+        $this->assertTrue($account->fresh()->hasPassword());
+    }
+
+    public function test_a_member_with_a_password_resets_it_as_before(): void
+    {
+        $member = $this->makeMember(Organization::factory()->create());
+        $account = $this->makeDashboardAccount($member);
+
+        $this->confirm($account->email, $this->issueCode($account))->assertOk();
+
+        $this->assertTrue(Hash::check(self::NEW_PASSWORD, $account->fresh()->password));
+        $this->assertDatabaseHas('organization_audit_logs', ['action' => AuditAction::DASHBOARD_PASSWORD_RESET->value]);
+        $this->assertDatabaseMissing('organization_audit_logs', ['action' => AuditAction::DASHBOARD_PASSWORD_SET->value]);
+    }
+
+    #[DataProvider('usersWhoGetNoAccountFromARequest')]
+    public function test_a_request_creates_an_account_only_for_a_member_with_current_access(callable $makeUser): void
+    {
+        $user = $makeUser($this);
+
+        $this->requestCode($user->email)->assertOk()->assertExactJson(['message' => self::REQUEST_OK]);
+
+        $this->assertDatabaseMissing('organization_dashboard_accounts', ['user_id' => $user->id]);
+        Mail::assertNothingSent();
+        $this->assertSame(0, OrganizationDashboardResetCode::query()->count());
+    }
+
+    public static function usersWhoGetNoAccountFromARequest(): array
+    {
+        return [
+            'no organization' => [fn (self $test) => $test->makeUser()],
+            'suspended member' => [function (self $test) {
+                $user = $test->makeMember(Organization::factory()->create());
+                $user->organizationMemberships()->update(['status' => 'suspended']);
+
+                return $user;
+            }],
+            'member of a suspended organization' => [fn (self $test) => $test->makeMember(Organization::factory()->suspended()->create())],
+            // Dashboard roles are provisioned when the role is given, never from a reset request (unchanged).
+            'admin without an account' => [fn (self $test) => $test->makeOrgUser(Organization::factory()->create(), OrganizationRole::ORG_ADMIN)],
+            'pivot staff without an account' => [fn (self $test) => $test->makeStaff(PivotRole::PIVOT_SUPPORT)],
+        ];
+    }
+
+    public function test_a_member_who_is_also_an_analyst_keeps_the_setup_link(): void
+    {
+        $organization = Organization::factory()->create();
+        $analyst = $this->makeOrgUser($organization, OrganizationRole::ORG_ANALYST);
+        $account = $this->makeDashboardAccount($analyst, withPassword: false);
+
+        $this->requestCode($account->email)->assertOk();
+
+        Mail::assertSent(OrganizationDashboardPasswordMail::class, fn ($mail) => $mail->hasTo($account->email) && $mail->isSetup);
+        Mail::assertNotSent(OrganizationDashboardResetCodeMail::class);
+        $this->assertGenericFailure($this->confirm($account->email, '123456'));
+    }
+
+    public function test_a_member_code_is_not_sent_to_an_account_created_under_an_older_email(): void
+    {
+        $member = $this->makeMember(Organization::factory()->create());
+        $account = $this->makeDashboardAccount($member, withPassword: false);
+        $account->forceFill(['email' => 'old.address@example.com'])->save();
+
+        $this->requestCode($member->email)->assertOk();
+
+        Mail::assertNothingSent();
+        $this->assertSame('old.address@example.com', $account->fresh()->email);
     }
 
     public function test_unknown_and_disabled_accounts_get_no_email_and_no_code(): void

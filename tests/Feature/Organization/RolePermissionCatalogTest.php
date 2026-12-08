@@ -4,6 +4,7 @@ namespace Tests\Feature\Organization;
 
 use App\Organization\Enums\OrganizationPermission;
 use App\Organization\Enums\OrganizationPermissionGroup;
+use App\Organization\Enums\MembershipStatus;
 use App\Organization\Enums\OrganizationRole;
 use App\Organization\Enums\PivotRole;
 use App\Organization\Models\Organization;
@@ -73,7 +74,9 @@ class RolePermissionCatalogTest extends TestCase
     public function test_a_user_without_dashboard_access_is_forbidden(string $uri): void
     {
         $organization = Organization::factory()->create();
-        $this->actingAsDashboard($this->makeOrgUser($organization, OrganizationRole::ORG_MEMBER));
+        $member = $this->makeMember($organization);
+        $member->organizationMemberships()->update(['status' => MembershipStatus::SUSPENDED]);
+        $this->actingAsDashboard($member);
 
         $this->getJson($uri)
             ->assertForbidden()
@@ -122,13 +125,13 @@ class RolePermissionCatalogTest extends TestCase
                 'description' => $role->description(),
                 'rank' => $role->rank(),
                 'is_system' => true,
-                'can_access_dashboard' => $role->isAdministrative(),
+                'can_access_dashboard' => true,
                 'permissions' => $this->values($role->permissions()),
             ], $roles[$role->value]);
         }
 
-        $this->assertSame([], $roles['ORG_MEMBER']['permissions']);
-        $this->assertFalse($roles['ORG_MEMBER']['can_access_dashboard']);
+        $this->assertSame(['events.view', 'workshops.view', 'notices.view'], $roles['ORG_MEMBER']['permissions']);
+        $this->assertTrue($roles['ORG_MEMBER']['can_access_dashboard']);
         $this->assertSame(['organization.view', 'reports.view'], $roles['ORG_ANALYST']['permissions']);
     }
 

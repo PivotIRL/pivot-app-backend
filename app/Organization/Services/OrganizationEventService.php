@@ -44,17 +44,26 @@ class OrganizationEventService extends OrganizationActivityService
 
     /**
      * Every event of the organization, soonest first, as the Hub list always returned them. The filters are optional.
+     * $membersView keeps only what members may see: no drafts, and no event the Hub hides (is_active false).
      *
      * @return Collection<int, \App\Organization\Models\OrganizationEvent>
      */
-    public function all(Organization $organization, ?ActivityStatus $status, ?ActivityTimeframe $when, ?string $search): Collection
-    {
+    public function all(
+        Organization $organization,
+        ?ActivityStatus $status,
+        ?ActivityTimeframe $when,
+        ?string $search,
+        bool $membersView = false,
+    ): Collection {
         return $organization->events()
             ->with('creator:id,name')
             ->addSelect(['organization_events.*', 'rsvp_count' => DB::table('organization_event_rsvps')
                 ->selectRaw('count(*)')
                 ->whereColumn('event_id', 'organization_events.id')])
             ->when($status, fn ($query) => $query->where('status', $status))
+            ->when($membersView, fn ($query) => $query
+                ->where('status', '!=', ActivityStatus::DRAFT)
+                ->where('is_active', true))
             ->when($when === ActivityTimeframe::UPCOMING, fn ($query) => $query->upcoming())
             ->when($when === ActivityTimeframe::PAST, fn ($query) => $query->past())
             ->when($search !== null, fn ($query) => $query->whereLike('title', '%'.addcslashes($search, '\\%_').'%'))

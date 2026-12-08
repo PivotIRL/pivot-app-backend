@@ -31,8 +31,7 @@ class OrganizationHubController extends Controller
         $now = now();
 
         $notices = $organization->notices()
-            ->where(fn ($q) => $q->whereNull('published_at')->orWhere('published_at', '<=', $now))
-            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now))
+            ->publishedAndUnexpired($now)
             ->orderByDesc('is_pinned')
             ->orderByDesc('published_at')
             ->limit(50)
