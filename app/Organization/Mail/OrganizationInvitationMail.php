@@ -18,6 +18,7 @@ class OrganizationInvitationMail extends Mailable
         public string $link,
         public string $code,
         public Carbon $expiresAt,
+        public string $email,
     ) {}
 
     public function envelope(): Envelope
@@ -27,6 +28,14 @@ class OrganizationInvitationMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(view: 'emails.organization-invitation');
+        $timezone = config('organization.mail.timezone');
+
+        return new Content(
+            view: 'emails.organization-invitation',
+            with: [
+                'expiresAtText' => $this->expiresAt->copy()->setTimezone($timezone)->format('j M Y'),
+                'sentAtText' => now()->setTimezone($timezone)->format('j M Y, H:i T'),
+            ],
+        );
     }
 }

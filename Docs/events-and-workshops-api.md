@@ -18,7 +18,7 @@ Events share one table, one model and the RSVP table with the member Hub (`GET /
 
 | | Events | Workshops |
 | --- | --- | --- |
-| Permissions | `view` to list and show, `updateSettings` to create, edit, delete and upload an image. The `events.view` and `events.manage` permissions are **not** used by these endpoints | `workshops.view` and `workshops.manage` |
+| Permissions | `readEvents` to list and show: `organization.view` as before, or `events.view` (members). `updateSettings` to create, edit, delete and upload an image; `events.manage` is not used | `workshops.view` and `workshops.manage` |
 | `id` | string, for example `"42"` | integer |
 | List | `{ data: [...] }`, every event, soonest first. No `links` or `meta`. `status`, `when` and `search` are optional filters | paginated, newest first |
 | Show | `{ data: {...} }` | same |
@@ -291,16 +291,16 @@ Members are not notified of changes or cancellations yet (see [Not built yet](#n
 | `workshops.view` | List and show workshops |
 | `workshops.manage` | Create, edit and delete workshops, and upload their image |
 
-Who holds them:
+Who can do what. Events are read with `organization.view` or `events.view` and changed with `organization.settings.update` (see [Events keep the Organization Hub contract](#events-keep-the-organization-hub-contract)):
 
-| Role | View | Manage |
-| --- | --- | --- |
-| Pivot Super Admin | yes | yes |
-| Pivot Support | yes | no |
-| Organization Owner | yes | yes |
-| Organization Admin | yes | yes |
-| Organization Analyst | no | no |
-| Organization Member | no dashboard access | no dashboard access |
+| Role | Events: view | Events: change | Workshops: view | Workshops: change |
+| --- | --- | --- | --- | --- |
+| Pivot Super Admin | yes | yes | yes | yes |
+| Pivot Support | yes | no | yes | no |
+| Organization Owner | yes | yes | yes | yes |
+| Organization Admin | yes | yes | yes | yes |
+| Organization Analyst | yes (through `organization.view`) | no | no | no |
+| Organization Member | published only | no | published only | no |
 
 A caller without the permission gets `403`, for example "You do not have permission to manage this organization's events." The same applies to workshops. See [Order of checks](#order-of-checks): a caller without the permission who also sends invalid data gets `422`, not `403`.
 
@@ -308,6 +308,17 @@ Organization roles only apply inside their own organization. Pivot staff are not
 
 - An admin who has no other usable organization gets `403` "You do not have access to the Organization Dashboard." because the dashboard is closed to them.
 - An admin who also administers another active organization can still sign in. For the suspended or expired one they get `403` "This organization is suspended." or "This organization's contract has expired."
+
+## Member (read-only) access
+
+A member is a user with an **active** membership who holds no Owner, Admin or Analyst role in that organization and is not Pivot staff. `ORG_MEMBER` grants only `events.view`, `workshops.view` and `notices.view` (notices: see [Organization Notices API](organization-notices-api.md)). The membership itself makes someone a member; no `ORG_MEMBER` role assignment is needed.
+
+- **Routes.** Members may call only `GET …/events`, `GET …/events/{event}`, `GET …/workshops` and `GET …/workshops/{workshop}`, plus the two notice `GET` routes. These routes use the tenant check in `member` mode (`organization.tenant:member`). Every other organization route, including every create, edit, delete and image route, keeps the normal tenant check, so a member gets `403` "You do not have access to this organization." before any policy or validation runs.
+- **What members see.** No drafts. For events, also nothing hidden from the member Hub (`is_active` false). `published` and `cancelled` records are listed. `?status=draft` returns an empty list. A hidden record answers `404` "Event not found." or "Workshop not found.", exactly like a missing one.
+- **No creator.** The `created_by` field is left out of every record a member receives.
+- **Everyone else is unchanged.** Owners, Admins, Analysts and Pivot staff see drafts and `created_by` as before. An Analyst who is also an active member keeps exactly the Analyst permissions (events through `organization.view`, no workshops).
+- **Signing in.** Members are never sent a password. A member uses forgot-password: `POST /organization/auth/forgot-password` creates their dashboard account (without a password) if they have none, and emails a 6-digit code; `POST /organization/auth/reset-password` with that code sets the first password. Accounts with a dashboard role that are still pending setup keep receiving the setup link.
+- **Losing access.** A suspended, deactivated or expired membership, or a suspended, expired or removed organization, ends dashboard access at the next request (`403` "You do not have access to the Organization Dashboard.").
 
 ## Order of checks
 
@@ -367,13 +378,14 @@ The target type is `organization_event` or `organization_workshop`, and the targ
 - **Single records are wrapped in `data`**, as this document says. Several other organization endpoints, for example `GET /organizations/{organization}`, return a single record without `data`. Events and workshops are deliberately different.
 - **Dates need a timezone.** Always send `Z` or an offset, and convert the displayed value with the organization's `timezone`.
 - **No registrations yet.** `registered_count` is `0`, and nothing is sent to members when a record changes.
+- **Members.** Show the Events and Workshops pages when `GET /organization/me` lists `events.view` or `workshops.view` for the organization, and show create, edit, delete and image controls only with `organization.settings.update` (events) or `workshops.manage` (workshops). A member's `/me` has `roles: ["ORG_MEMBER"]` and only those two permissions; hide every other section. Member records have no `created_by`. A member who has never signed in has no password: point them to forgot-password.
 - **Image URLs** depend on `APP_URL` and the public storage link on the server. The web server and PHP must allow uploads larger than 5 MB.
 
 ## Not built yet
 
 These are part of the original plan but are not implemented, and need the open questions below answered first:
 
-- Member-facing endpoints. Members cannot yet list, view or join published events and workshops. The intended rules are: members see only `published` records, a `draft` is visible to admins only, and a `cancelled` record stays visible to registered members with a cancelled label.
+- Member joining. Members can now list and view events and workshops in the dashboard (see [Member (read-only) access](#member-read-only-access)), but cannot register for them there. Cancelled records are shown to every member, not only registered ones, because there are no registrations yet.
 - Member registration, a real `registered_count`, and capacity checks when members join.
 - Notifications to registered members when the start, end, format, location or meeting link of a published record changes, when it is cancelled, and before a published record with registrations is deleted.
 - When that is built, deleting a published record that has registrations should cancel it first and notify the registered members, and a draft or a record with no registrations is still deleted straight away.

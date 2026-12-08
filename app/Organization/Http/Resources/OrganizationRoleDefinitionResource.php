@@ -21,7 +21,7 @@ class OrganizationRoleDefinitionResource extends JsonResource
             'description' => $this->description(),
             'rank' => $this->rank(),
             'is_system' => true,
-            'can_access_dashboard' => $this->isAdministrative(),
+            'can_access_dashboard' => $this->canAccessDashboard(),
             'permissions' => array_map(
                 fn (OrganizationPermission $permission) => $permission->value,
                 $this->permissions(),

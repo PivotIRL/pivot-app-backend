@@ -101,6 +101,8 @@ class CorporateMeTest extends TestCase
         $authorized = Organization::factory()->create();
         $employer = Organization::factory()->create(['name' => 'Employer']);
         $user = $this->makeMember($employer);
+        // A suspended membership gives no dashboard access (an active one gives read-only member access).
+        $user->organizationMemberships()->update(['status' => MembershipStatus::SUSPENDED]);
         $this->grantRole($user, $authorized, OrganizationRole::ORG_OWNER);
         $this->actingAsDashboard($user);
 
@@ -112,13 +114,47 @@ class CorporateMeTest extends TestCase
             ->assertJsonPath('memberships.0.organization_name', 'Employer');
     }
 
-    public function test_an_organization_member_has_no_dashboard_access(): void
+    public function test_an_active_member_has_read_only_dashboard_access(): void
+    {
+        $organization = Organization::factory()->create();
+        $this->actingAsDashboard($this->makeMember($organization));
+
+        $this->getJson('/api/v1/organization/me')
+            ->assertOk()
+            ->assertJsonPath('can_access_dashboard', true)
+            ->assertJsonCount(1, 'organizations')
+            ->assertJsonPath('organizations.0.organization.id', $organization->id)
+            ->assertJsonPath('organizations.0.roles', ['ORG_MEMBER'])
+            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view'])
+            ->assertJsonPath('organizations.0.can_access_dashboard', true);
+
+        // The organization itself is an administrative page.
+        $this->getJson("/api/v1/organizations/{$organization->id}")
+            ->assertForbidden()
+            ->assertExactJson(['message' => 'You do not have access to this organization.']);
+    }
+
+    public function test_a_member_with_an_org_member_assignment_is_listed_once_as_member(): void
     {
         $organization = Organization::factory()->create();
         $this->actingAsDashboard($this->makeOrgUser($organization, OrganizationRole::ORG_MEMBER));
 
-        $this->getJson('/api/v1/organization/me')->assertForbidden();
-        $this->getJson("/api/v1/organizations/{$organization->id}")->assertForbidden();
+        $this->getJson('/api/v1/organization/me')
+            ->assertOk()
+            ->assertJsonPath('organizations.0.roles', ['ORG_MEMBER'])
+            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view']);
+    }
+
+    public function test_a_suspended_member_has_no_dashboard_access(): void
+    {
+        $organization = Organization::factory()->create();
+        $member = $this->makeMember($organization);
+        $member->organizationMemberships()->update(['status' => MembershipStatus::SUSPENDED]);
+        $this->actingAsDashboard($member);
+
+        $this->getJson('/api/v1/organization/me')
+            ->assertForbidden()
+            ->assertExactJson(['message' => 'You do not have access to the Organization Dashboard.']);
     }
 
     public function test_an_owner_assigned_before_joining_is_listed_with_no_membership(): void

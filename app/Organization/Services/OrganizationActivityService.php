@@ -41,8 +41,9 @@ abstract class OrganizationActivityService
         ?ActivityTimeframe $when = null,
         ?string $search = null,
         int $perPage = 25,
+        bool $withoutDrafts = false,
     ): LengthAwarePaginator {
-        return $this->records->paginateFor($organization, $status, $when, $search, $perPage);
+        return $this->records->paginateFor($organization, $status, $when, $search, $perPage, $withoutDrafts);
     }
 
     /**

@@ -26,12 +26,18 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * Mode "visibility" (organization.tenant:visibility) applies only the not-found rule. It is used by the
  * Pivot staff routes outside the tenant group, where the policy decides everything else.
+ *
+ * Mode "member" (organization.tenant:member) also lets in an active member without an administrative
+ * role, with every other rule unchanged. It is used only on the read-only events, workshops and notices routes,
+ * so a member is refused here on every other route, before any policy runs.
  */
 class EnsureOrganizationTenant
 {
     public const MODE_FULL = 'full';
 
     public const MODE_VISIBILITY = 'visibility';
+
+    public const MODE_MEMBER = 'member';
 
     public function __construct(
         protected OrganizationAccessService $access,
@@ -53,7 +59,8 @@ class EnsureOrganizationTenant
             return $next($request);
         }
 
-        $canEnter = $this->access->canEnterTenant($user, $organization);
+        $canEnter = $this->access->canEnterTenant($user, $organization)
+            || ($mode === self::MODE_MEMBER && $this->access->hasMemberAccessOnly($user, $organization));
 
         if (! $canEnter && ! $this->access->hasAnyRelationshipWith($user, $organization)) {
             $this->recordDenied($request, $organization, $user);

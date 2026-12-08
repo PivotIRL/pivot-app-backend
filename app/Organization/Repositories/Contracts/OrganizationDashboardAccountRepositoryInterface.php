@@ -12,6 +12,9 @@ interface OrganizationDashboardAccountRepositoryInterface
 
     public function findByUserId(int $userId): ?OrganizationDashboardAccount;
 
+    /** The user with this email (trimmed, case-insensitive), whether or not they have a dashboard account. */
+    public function findUserByEmail(string $email): ?User;
+
     /**
      * Creates the account unless one exists. Returns null when the email belongs to another account.
      * Uses ON CONFLICT DO NOTHING, so a conflict cannot abort the caller's transaction.

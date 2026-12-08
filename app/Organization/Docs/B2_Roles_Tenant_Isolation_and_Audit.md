@@ -133,7 +133,7 @@ tests/Feature/Organization/
 | `ORG_OWNER` | Highest role for one organization | 40 |
 | `ORG_ADMIN` | Members, seats, invitations, approved domains/codes and organization settings | 30 |
 | `ORG_ANALYST` | Read-only access to approved aggregate reports | 20 |
-| `ORG_MEMBER` | Employee/mobile access only. No admin portal access. | 10 |
+| `ORG_MEMBER` | Employee using the mobile app. In the dashboard: read-only events, workshops and notices only. Held through an active membership; no assignment needed. | 10 |
 
 A role is **active** while `revoked_at IS NULL`. Organization roles only count inside their own organization.
 
@@ -167,10 +167,12 @@ Permissions are defined in `Enums/OrganizationPermission.php`. Which role grants
 | `codes.manage` | ✅ | | ✅ | ✅ | | |
 | `roles.view` | ✅ | ✅ | ✅ | ✅ | | |
 | `roles.manage` | ✅ | | ✅ | ✅ | | |
-| `events.view` | ✅ | ✅ | ✅ | ✅ | | |
+| `events.view` | ✅ | ✅ | ✅ | ✅ | | ✅ |
 | `events.manage` | ✅ | | ✅ | ✅ | | |
-| `workshops.view` | ✅ | ✅ | ✅ | ✅ | | |
+| `workshops.view` | ✅ | ✅ | ✅ | ✅ | | ✅ |
 | `workshops.manage` | ✅ | | ✅ | ✅ | | |
+| `notices.view` | ✅ | ✅ | ✅ | ✅ | | ✅ |
+| `notices.manage` | ✅ | | ✅ | ✅ | | |
 | `reports.view` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `audit_logs.view` | ✅ | ✅ | ✅ | ✅ | | |
 
@@ -181,9 +183,13 @@ hasPermission(user, permission, organization?)
  1. If the user's pivot_role grants the permission          → ALLOW
  2. If no organization was given                            → DENY
  3. If the organization is SUSPENDED or soft-deleted        → DENY  (delegated rights are frozen)
- 4. If any ACTIVE role of the user in THIS organization
-    grants the permission                                   → ALLOW
- 5. Otherwise                                               → DENY
+ 4. If the user holds an administrative role (Owner, Admin,
+    Analyst) here: if one of those roles grants it          → ALLOW
+    (an ORG_MEMBER assignment adds nothing to them)
+ 5. Otherwise, if the user is an ACTIVE member here and
+    ORG_MEMBER grants it (events.view, workshops.view,
+    notices.view)                                           → ALLOW
+ 6. Otherwise                                               → DENY
 ```
 
 Other helpers on the same service:
@@ -194,6 +200,8 @@ Other helpers on the same service:
 | `highestRoleIn(user, org)` | Highest-ranked active role (used for the rank rule) |
 | `canEnterTenant(user, org)` | Pivot staff, or an active `ORG_OWNER` / `ORG_ADMIN` / `ORG_ANALYST` role |
 | `allowsDelegatedAdministration(org)` | `true` only when the organization is `active` or `pending` and not removed |
+| `hasMemberAccessOnly(user, org)` | Active member, not Pivot staff, no administrative role here: read-only member access (member routes only, no drafts, no creator) |
+| `hasDashboardAccess(user)` | `hasAdministrativeDashboardAccess(user)` (Pivot staff or a usable administrative role) or `hasMemberDashboardAccess(user)` (read-only member access in an active organization). Checked at login and on every request |
 
 ### Policies
 
@@ -216,6 +224,8 @@ Other helpers on the same service:
 | `manageDomains` / `manageCodes` | `domains.manage` / `codes.manage` |
 | `viewEvents` / `manageEvents` | `events.view` / `events.manage` |
 | `viewWorkshops` / `manageWorkshops` | `workshops.view` / `workshops.manage` |
+| `readNotices` | `organization.view` or `notices.view` (Analyst keeps notices through `organization.view`) |
+| `manageNotices` | `notices.manage` (denies with the unchanged "update this organization's settings" message) |
 | `viewReports` | `reports.view` |
 | `viewAuditLogs` | `audit_logs.view` |
 
@@ -267,7 +277,7 @@ Checks, in order:
 | 1 | `{organization}` resolved and user is a `User` | 403 `You do not have access to this organization.` |
 | 2 | Any `organization_id` in query/body equals the route organization | 403 `Cross-organization requests are not allowed.` |
 | 3 | Pivot staff | Allowed through (policies still apply) |
-| 4 | User has an active administrative role (`OWNER`/`ADMIN`/`ANALYST`) in **this** organization | 403 `You do not have access to this organization.` **and** a `tenant.access_denied` audit row |
+| 4 | User has an active administrative role (`OWNER`/`ADMIN`/`ANALYST`) in **this** organization. In `member` mode (`organization.tenant:member`, used only by the four read-only events and workshops `GET` routes) an active member with no administrative role also passes | 403 `You do not have access to this organization.` **and** a `tenant.access_denied` audit row |
 | 5 | Organization is not `SUSPENDED` | 403 `This organization is suspended.` |
 
 The `tenant.access_denied` audit row is written with `organization_id = NULL` and the targeted organization as `target`. This way the targeted organization's admins cannot see users from other organizations, and Pivot staff can still investigate.

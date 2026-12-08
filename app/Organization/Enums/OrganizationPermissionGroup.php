@@ -17,6 +17,7 @@ enum OrganizationPermissionGroup: string
     case ROLES = 'roles';
     case EVENTS = 'events';
     case WORKSHOPS = 'workshops';
+    case NOTICES = 'notices';
     case REPORTS = 'reports';
     case AUDIT_LOGS = 'audit_logs';
 
@@ -32,6 +33,7 @@ enum OrganizationPermissionGroup: string
             self::ROLES => 'Role management',
             self::EVENTS => 'Events',
             self::WORKSHOPS => 'Workshops',
+            self::NOTICES => 'Notices',
             self::REPORTS => 'Reports',
             self::AUDIT_LOGS => 'Audit logs',
         };

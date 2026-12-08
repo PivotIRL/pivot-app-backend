@@ -70,7 +70,8 @@ class OrganizationDashboardProvisioningService
         $counts = ['provisioned' => 0, 'skipped_no_access' => 0, 'skipped_existing' => 0, 'failed' => 0];
 
         $this->accounts->eachEligibleUser(function (User $user) use (&$counts, $dryRun, $resend) {
-            if (! $this->access->hasDashboardAccess($user)) {
+            // Members are not provisioned here: they set their password with an emailed code (forgot-password).
+            if (! $this->access->hasAdministrativeDashboardAccess($user)) {
                 $counts['skipped_no_access']++;
 
                 return;
