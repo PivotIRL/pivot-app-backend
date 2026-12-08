@@ -178,9 +178,15 @@ Route::middleware(['organization.auth:sanctum', 'organization.user'])
     ->group(function () use ($id) {
         Route::post('join/work-email', [CorporateJoinController::class, 'workEmail'])->name('join.work-email');
         Route::post('join/code', [CorporateJoinController::class, 'redeemCode'])->name('join.code');
+        Route::get('invitations/pending', [CorporateJoinController::class, 'pendingInvitations'])
+            ->name('invitations.pending');
         Route::post('invitations/accept', [CorporateJoinController::class, 'acceptInvitation'])
             ->middleware('throttle:organization-invitation-accept')
             ->name('invitations.accept');
+        Route::post('invitations/{invitation}/decline', [CorporateJoinController::class, 'declineInvitation'])
+            ->where('invitation', $id)
+            ->middleware('throttle:organization-invitation-accept')
+            ->name('invitations.decline');
         Route::get('hub', [OrganizationHubController::class, 'show'])->name('hub.show');
         Route::post('notices/{notice}/read', [OrganizationHubController::class, 'markNoticeRead'])
             ->where('notice', $id)

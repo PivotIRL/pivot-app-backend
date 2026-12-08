@@ -21,8 +21,10 @@ class OrganizationMembership extends Model
     // Set when the organization itself is removed.
     public const REASON_ORGANIZATION_REMOVED = 'organization_removed';
 
-    // Set on an invited (not yet active) membership when its invitation is revoked.
+    // Set on an invited (not yet active) membership when its invitation is revoked or declined.
     public const REASON_INVITATION_REVOKED = 'invitation_revoked';
+
+    public const REASON_INVITATION_DECLINED = 'invitation_declined';
 
     protected $fillable = [
         'organization_id',

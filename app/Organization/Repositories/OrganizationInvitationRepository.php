@@ -4,10 +4,12 @@ namespace App\Organization\Repositories;
 
 use App\Models\User;
 use App\Organization\Enums\InvitationStatus;
+use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationInvitation;
 use App\Organization\Repositories\Contracts\OrganizationInvitationRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 
 class OrganizationInvitationRepository implements OrganizationInvitationRepositoryInterface
 {
@@ -30,6 +32,32 @@ class OrganizationInvitationRepository implements OrganizationInvitationReposito
             ->where('organization_id', $organizationId)
             ->where('email', $email)
             ->where('status', InvitationStatus::PENDING)
+            ->first();
+    }
+
+    public function findPendingForEmail(string $email): Collection
+    {
+        $now = now();
+
+        return OrganizationInvitation::query()
+            ->with('organization')
+            ->where('email', $email)
+            ->where('status', InvitationStatus::PENDING)
+            ->where('expires_at', '>', $now)
+            ->whereHas('organization', function ($query) use ($now) {
+                $query->where('status', OrganizationStatus::ACTIVE->value)
+                    ->where(fn ($q) => $q->whereNull('contract_start_at')->orWhere('contract_start_at', '<=', $now))
+                    ->where(fn ($q) => $q->whereNull('contract_end_at')->orWhere('contract_end_at', '>', $now));
+            })
+            ->latest('id')
+            ->get();
+    }
+
+    public function findByIdForUpdate(int $invitationId): ?OrganizationInvitation
+    {
+        return OrganizationInvitation::query()
+            ->whereKey($invitationId)
+            ->lockForUpdate()
             ->first();
     }
 

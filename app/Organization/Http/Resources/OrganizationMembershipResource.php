@@ -15,6 +15,7 @@ class OrganizationMembershipResource extends JsonResource
         return [
             'id' => $this->id,
             'organization_id' => $this->organization_id === null ? null : (int) $this->organization_id,
+            'user_id' => $this->user_id === null ? null : (int) $this->user_id,
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user->id,
                 'name' => $this->user->name,

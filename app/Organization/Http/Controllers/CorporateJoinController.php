@@ -33,13 +33,47 @@ class CorporateJoinController extends Controller
 
     public function acceptInvitation(AcceptOrganizationInvitationRequest $request): JsonResponse
     {
-        return $this->respond($request, $this->onboarding->acceptInvitation($request->user(), $request->token(), $request->code()));
+        return $this->respond($request, $this->onboarding->acceptInvitation(
+            user: $request->user(),
+            plainToken: $request->token(),
+            code: $request->code(),
+            invitationId: $request->invitationId(),
+        ));
+    }
+
+    public function pendingInvitations(Request $request): JsonResponse
+    {
+        $invitations = $this->onboarding->pendingInvitationsFor($request->user());
+
+        return response()->json([
+            'data' => $invitations->map(fn ($invitation) => [
+                'id' => $invitation->id,
+                'organization_id' => (int) $invitation->organization_id,
+                'organization_name' => $invitation->organization->name,
+                'organization_type' => $invitation->organization->organization_type->value,
+                'email' => $invitation->email,
+                'role' => $invitation->role->value,
+                'token' => $invitation->token_encrypted,
+                'code' => $invitation->code_encrypted,
+                'expires_at' => $invitation->expires_at,
+            ])->values()->all(),
+        ]);
+    }
+
+    public function declineInvitation(Request $request, int $invitation): JsonResponse
+    {
+        $this->onboarding->declineInvitation($request->user(), $invitation);
+
+        return response()->json([
+            'status' => 'declined',
+            'message' => 'Invitation declined.',
+        ]);
     }
 
     // 201 when a seat was taken now, 200 when the user was already a member.
     private function respond(Request $request, CorporateJoinResult $result): JsonResponse
     {
-        $result->membership?->loadMissing('organization');
+        $result->membership?->loadMissing(['organization', 'user:id,name,email']);
 
         return CorporateJoinResource::make($result)
             ->response($request)

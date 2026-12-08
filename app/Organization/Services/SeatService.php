@@ -180,7 +180,10 @@ class SeatService
     {
         match ($existing?->status) {
             MembershipStatus::SUSPENDED => throw CorporateJoinException::because(CorporateJoinStatus::MEMBERSHIP_SUSPENDED),
-            MembershipStatus::DEACTIVATED => $existing->deactivation_reason === OrganizationMembership::REASON_INVITATION_REVOKED
+            MembershipStatus::DEACTIVATED => in_array($existing->deactivation_reason, [
+                OrganizationMembership::REASON_INVITATION_REVOKED,
+                OrganizationMembership::REASON_INVITATION_DECLINED,
+            ], true)
                 ? null
                 : throw CorporateJoinException::because(CorporateJoinStatus::MEMBERSHIP_DEACTIVATED),
             default => null,

@@ -43,6 +43,7 @@ enum AuditAction: string
 
     case INVITATION_CREATED = 'organization_invitation.created';
     case INVITATION_ACCEPTED = 'organization_invitation.accepted';
+    case INVITATION_DECLINED = 'organization_invitation.declined';
     case INVITATION_REVOKED = 'organization_invitation.revoked';
 
     case SEATS_RECONCILED = 'organization.seats_reconciled';

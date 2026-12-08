@@ -4,7 +4,7 @@
         "details": [
             {
                 "appID": "WLVZJ946S9.com.pivotltr.pivot",
-                "paths": ["/invite*"]
+                "paths": ["/invite*", "/organization/join*", "/corporate/join*"]
             }
         ]
     }

@@ -218,7 +218,10 @@ class OrganizationInvitationService
                 'joined_via' => MembershipJoinMethod::INVITATION,
             ]);
         } elseif ($membership->status === MembershipStatus::DEACTIVATED
-            && $membership->deactivation_reason === OrganizationMembership::REASON_INVITATION_REVOKED) {
+            && in_array($membership->deactivation_reason, [
+                OrganizationMembership::REASON_INVITATION_REVOKED,
+                OrganizationMembership::REASON_INVITATION_DECLINED,
+            ], true)) {
             $this->memberships->update($membership, [
                 'status' => MembershipStatus::INVITED,
                 'deactivated_at' => null,

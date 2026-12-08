@@ -15,12 +15,13 @@ class AcceptOrganizationInvitationRequest extends FormRequest
         return true;
     }
 
-    // The link sends both values; a typed code is sent alone.
+    // The link sends token + code; a typed code is sent alone; pending-invite modal may send invitation_id.
     public function rules(): array
     {
         return [
-            'token' => ['required_without:code', 'nullable', 'string', 'max:128'],
-            'code' => ['required_without:token', 'nullable', 'string', 'regex:/^[A-Za-z0-9]{6}$/'],
+            'token' => ['required_without_all:code,invitation_id', 'nullable', 'string', 'max:128'],
+            'code' => ['required_without_all:token,invitation_id', 'nullable', 'string', 'regex:/^[A-Za-z0-9]{6}$/'],
+            'invitation_id' => ['nullable', 'integer', 'min:1'],
         ];
     }
 
@@ -32,5 +33,10 @@ class AcceptOrganizationInvitationRequest extends FormRequest
     public function code(): ?string
     {
         return $this->filled('code') ? $this->string('code')->value() : null;
+    }
+
+    public function invitationId(): ?int
+    {
+        return $this->filled('invitation_id') ? $this->integer('invitation_id') : null;
     }
 }

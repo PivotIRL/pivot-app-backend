@@ -44,5 +44,56 @@
         <p>Ask your organization administrator to send you a new invitation.</p>
     @endif
 </div>
+@if ($state === 'valid' && ($appLink || $iosStoreUrl || $androidStoreUrl))
+<script>
+    (function () {
+        var ua = navigator.userAgent || navigator.vendor || window.opera || '';
+        var isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+        var isAndroid = /android/i.test(ua);
+        if (!isIOS && !isAndroid) {
+            return;
+        }
+
+        var appLink = {!! json_encode($appLink, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+        var storeUrl = isIOS
+            ? {!! json_encode($iosStoreUrl, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
+            : {!! json_encode($androidStoreUrl, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+
+        var appOpened = false;
+        var timerId = null;
+
+        function cancelStoreRedirect() {
+            appOpened = true;
+            if (timerId !== null) {
+                clearTimeout(timerId);
+                timerId = null;
+            }
+        }
+
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) {
+                cancelStoreRedirect();
+            }
+        });
+        window.addEventListener('pagehide', cancelStoreRedirect);
+        window.addEventListener('blur', cancelStoreRedirect);
+
+        window.addEventListener('load', function () {
+            if (appLink) {
+                window.location.href = appLink;
+                if (storeUrl) {
+                    timerId = setTimeout(function () {
+                        if (!appOpened && !document.hidden) {
+                            window.location.href = storeUrl;
+                        }
+                    }, 1500);
+                }
+            } else if (storeUrl) {
+                window.location.href = storeUrl;
+            }
+        });
+    })();
+</script>
+@endif
 </body>
 </html>

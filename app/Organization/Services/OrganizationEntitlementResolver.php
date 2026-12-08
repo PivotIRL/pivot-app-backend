@@ -97,6 +97,9 @@ class OrganizationEntitlementResolver
             'organization' => [
                 'id' => (string) $organization->id,
                 'organization_id' => (string) $organization->id,
+                'membership_id' => (string) $membership->id,
+                'member_id' => (string) $membership->id,
+                'user_id' => (string) $membership->user_id,
                 'name' => $organization->name,
                 'organization_name' => $organization->name,
                 'organization_type' => $organization->organization_type->value,

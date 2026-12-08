@@ -86,8 +86,8 @@ return [
         'base_url' => env('ORGANIZATION_INVITE_BASE_URL', 'https://pivotirl.com.au'),
 
         // Mobile app deep link opened by the "Open in Pivot app" button, e.g. pivot://organization/join.
-        // It receives ?token=…&code=…. When empty, the page shows only the code and the app store links.
-        'app_url' => env('ORGANIZATION_INVITE_APP_URL'),
+        // It receives ?token=…&code=…. Set to empty string to disable and show only the code and store links.
+        'app_url' => env('ORGANIZATION_INVITE_APP_URL', 'pivot://organization/join'),
 
         // Same values as organization.mail.app_store_url and play_store_url, kept for the join page.
         'ios_store_url' => $appStoreUrl,

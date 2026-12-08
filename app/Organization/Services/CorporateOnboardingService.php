@@ -8,14 +8,17 @@ use App\Organization\Enums\AuditAction;
 use App\Organization\Enums\CorporateJoinStatus;
 use App\Organization\Enums\InvitationStatus;
 use App\Organization\Enums\MembershipJoinMethod;
+use App\Organization\Enums\MembershipStatus;
 use App\Organization\Enums\OrganizationRole;
 use App\Organization\Exceptions\CorporateJoinException;
 use App\Organization\Models\OrganizationInvitation;
+use App\Organization\Models\OrganizationMembership;
 use App\Organization\Repositories\Contracts\OrganizationDomainRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationInvitationRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationMembershipRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationRedemptionCodeRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationRoleAssignmentRepositoryInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -116,22 +119,30 @@ class CorporateOnboardingService
     }
 
     /**
-     * Link (token, plus its code) or the 6-character code typed in the app → pending, not expired, addressed to this
-     * user's email → seat → role from the invitation.
+     * Link (token, plus its code), the 6-character code typed in the app, or an invitation ID from the
+     * authenticated user's pending invitations → pending, not expired, addressed to this user's email →
+     * seat → role from the invitation.
      *
      * @throws CorporateJoinException
      */
-    public function acceptInvitation(User $user, ?string $plainToken, ?string $code = null): CorporateJoinResult
-    {
+    public function acceptInvitation(
+        User $user,
+        ?string $plainToken,
+        ?string $code = null,
+        ?int $invitationId = null,
+    ): CorporateJoinResult {
         $email = Str::lower(trim($user->email));
 
         // Null means a typed code matched nothing. It is counted outside the transaction, which would undo it.
-        $result = DB::transaction(function () use ($user, $email, $plainToken, $code) {
-            $invitation = $plainToken !== null
-                ? $this->invitations->findByTokenHashForUpdate(hash('sha256', trim($plainToken)))
-                : $this->invitations->findByEmailAndCodeForUpdate($email, OrganizationInvitation::hashCode((string) $code));
+        $result = DB::transaction(function () use ($user, $email, $plainToken, $code, $invitationId) {
+            $invitation = match (true) {
+                $plainToken !== null => $this->invitations->findByTokenHashForUpdate(hash('sha256', trim($plainToken))),
+                $code !== null => $this->invitations->findByEmailAndCodeForUpdate($email, OrganizationInvitation::hashCode($code)),
+                $invitationId !== null => $this->invitations->findByIdForUpdate($invitationId),
+                default => null,
+            };
 
-            if ($invitation === null && $plainToken === null) {
+            if ($invitation === null && $plainToken === null && $code !== null) {
                 return null;
             }
 
@@ -153,6 +164,11 @@ class CorporateOnboardingService
             }
 
             if ($email !== $invitation->email) {
+                // Do not reveal whether another user's invitation ID exists.
+                if ($plainToken === null && $code === null && $invitationId !== null) {
+                    throw CorporateJoinException::because(CorporateJoinStatus::INVALID_INVITATION);
+                }
+
                 throw CorporateJoinException::because(CorporateJoinStatus::INVITATION_EMAIL_MISMATCH);
             }
 
@@ -175,7 +191,11 @@ class CorporateOnboardingService
                 action: AuditAction::INVITATION_ACCEPTED,
                 organization: $invitation->organization,
                 target: $invitation,
-                metadata: ['user_id' => $user->id, 'role' => $invitation->role->value],
+                metadata: [
+                    'user_id' => $user->id,
+                    'membership_id' => $result->membership?->id,
+                    'role' => $invitation->role->value,
+                ],
                 actor: $user,
             );
 
@@ -189,6 +209,65 @@ class CorporateOnboardingService
         }
 
         return $result;
+    }
+
+    /**
+     * Pending, unexpired invitations addressed to the signed-in user's email from active organizations.
+     *
+     * @return Collection<int, OrganizationInvitation>
+     */
+    public function pendingInvitationsFor(User $user): Collection
+    {
+        $email = Str::lower(trim($user->email));
+
+        if ($email === '') {
+            return collect();
+        }
+
+        return $this->invitations->findPendingForEmail($email);
+    }
+
+    /**
+     * Lets an invited user explicitly decline their pending invitation so it does not keep prompting.
+     *
+     * @throws CorporateJoinException
+     */
+    public function declineInvitation(User $user, int $invitationId): OrganizationInvitation
+    {
+        $email = Str::lower(trim($user->email));
+
+        return DB::transaction(function () use ($user, $email, $invitationId) {
+            $invitation = $this->invitations->findByIdForUpdate($invitationId);
+
+            if ($invitation === null || $invitation->organization === null || $invitation->email !== $email) {
+                throw CorporateJoinException::because(CorporateJoinStatus::INVALID_INVITATION);
+            }
+
+            if ($invitation->status !== InvitationStatus::PENDING) {
+                throw CorporateJoinException::because(CorporateJoinStatus::INVALID_INVITATION);
+            }
+
+            $this->invitations->update($invitation, ['status' => InvitationStatus::DECLINED]);
+
+            $membership = $this->memberships->findFor($invitation->organization_id, $user->id);
+            if ($membership?->status === MembershipStatus::INVITED) {
+                $this->memberships->update($membership, [
+                    'status' => MembershipStatus::DEACTIVATED,
+                    'deactivated_at' => now(),
+                    'deactivation_reason' => OrganizationMembership::REASON_INVITATION_DECLINED,
+                ]);
+            }
+
+            $this->audit->record(
+                action: AuditAction::INVITATION_DECLINED,
+                organization: $invitation->organization,
+                target: $invitation,
+                metadata: ['user_id' => $user->id, 'email' => $invitation->email],
+                actor: $user,
+            );
+
+            return $invitation;
+        });
     }
 
     /**

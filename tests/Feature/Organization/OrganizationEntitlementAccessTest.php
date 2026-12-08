@@ -47,7 +47,7 @@ class OrganizationEntitlementAccessTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        OrganizationMembership::factory()->create([
+        $membership = OrganizationMembership::factory()->create([
             'organization_id' => $org->id,
             'user_id' => $user->id,
             'status' => MembershipStatus::ACTIVE,
@@ -62,6 +62,9 @@ class OrganizationEntitlementAccessTest extends TestCase
             ->assertJsonPath('access_source', 'organization')
             ->assertJsonPath('access_status', 'active')
             ->assertJsonPath('effective_package', 'premium')
+            ->assertJsonPath('organization.membership_id', (string) $membership->id)
+            ->assertJsonPath('organization.member_id', (string) $membership->id)
+            ->assertJsonPath('organization.user_id', (string) $user->id)
             ->assertJsonPath('organization.name', 'Acme Health')
             ->assertJsonPath('organization.organization_type', 'HEALTHCARE')
             ->assertJsonPath('organization.package_code', 'PREMIUM')

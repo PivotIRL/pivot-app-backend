@@ -184,6 +184,101 @@ class OrganizationInvitationLinkTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_join_page_attaches_play_store_referrer_and_mobile_redirect_script(): void
+    {
+        [, $response] = $this->invite('store.flow@acme.com');
+        $token = $response->json('one_time_token');
+        $code = $response->json('invitation_code');
+
+        $expectedReferrer = rawurlencode(http_build_query([
+            'org_invite_token' => $token,
+            'org_invite_code' => $code,
+        ]));
+
+        $this->get("/organization/join?token={$token}&code={$code}")
+            ->assertOk()
+            ->assertSee('referrer='.$expectedReferrer, false)
+            ->assertSee('cancelStoreRedirect', false);
+    }
+
+    public function test_authenticated_user_can_list_pending_invitations_and_accept_by_id(): void
+    {
+        $invitee = $this->makeUser();
+        $otherUser = $this->makeUser();
+        [$organization, $created] = $this->invite($invitee->email);
+        $invitationId = (int) $created->json('data.id');
+
+        Sanctum::actingAs($otherUser);
+        $this->getJson('/api/v1/organization/invitations/pending')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+        $this->postJson(self::ACCEPT, ['invitation_id' => $invitationId])
+            ->assertNotFound()
+            ->assertJsonPath('join_status', 'INVALID_INVITATION');
+
+        Sanctum::actingAs($invitee);
+        $this->getJson('/api/v1/organization/invitations/pending')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $invitationId)
+            ->assertJsonPath('data.0.organization_id', $organization->id)
+            ->assertJsonPath('data.0.organization_name', $organization->name)
+            ->assertJsonPath('data.0.email', strtolower($invitee->email))
+            ->assertJsonPath('data.0.token', $created->json('one_time_token'))
+            ->assertJsonPath('data.0.code', $created->json('invitation_code'));
+
+        $accept = $this->postJson(self::ACCEPT, ['invitation_id' => $invitationId])
+            ->assertCreated()
+            ->assertJsonPath('join_status', 'JOINED')
+            ->assertJsonPath('membership.user_id', $invitee->id)
+            ->assertJsonPath('membership.user.id', $invitee->id)
+            ->assertJsonPath('membership.organization_id', $organization->id);
+
+        $this->assertNotNull($accept->json('membership.id'));
+
+        $this->getJson('/api/v1/organization/invitations/pending')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_invited_user_can_decline_pending_invitation_and_be_reinvited_later(): void
+    {
+        $invitee = $this->makeUser();
+        $otherUser = $this->makeUser();
+        [$organization, $created] = $this->invite($invitee->email);
+        $invitationId = (int) $created->json('data.id');
+
+        // Another user cannot decline someone else's invitation.
+        Sanctum::actingAs($otherUser);
+        $this->postJson("/api/v1/organization/invitations/{$invitationId}/decline")
+            ->assertNotFound()
+            ->assertJsonPath('join_status', 'INVALID_INVITATION');
+
+        // The invited user declines it.
+        Sanctum::actingAs($invitee);
+        $this->postJson("/api/v1/organization/invitations/{$invitationId}/decline")
+            ->assertOk()
+            ->assertJsonPath('status', 'declined');
+
+        $this->assertSame('declined', OrganizationInvitation::findOrFail($invitationId)->status->value);
+        $this->getJson('/api/v1/organization/invitations/pending')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Admin can re-invite them later and they can accept normally.
+        $this->actingAsDashboard($this->makeOrgUser($organization, OrganizationRole::ORG_OWNER));
+        $reinvited = $this->postJson("/api/v1/organizations/{$organization->id}/invitations", [
+            'email' => $invitee->email,
+            'role' => OrganizationRole::ORG_MEMBER->value,
+        ])->assertCreated();
+
+        Sanctum::actingAs($invitee);
+        $this->postJson(self::ACCEPT, [
+            'token' => $reinvited->json('one_time_token'),
+            'code' => $reinvited->json('invitation_code'),
+        ])->assertCreated()->assertJsonPath('join_status', 'JOINED');
+    }
+
     /**
      * @return array{0: Organization, 1: \Illuminate\Testing\TestResponse}
      */

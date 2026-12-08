@@ -25,13 +25,30 @@ class OrganizationJoinPageController extends Controller
             ? $appUrl.(str_contains($appUrl, '?') ? '&' : '?').http_build_query(['token' => $token, 'code' => $code])
             : null;
 
+        $iosStoreUrl = config('organization.invitation.ios_store_url');
+        $androidStoreUrl = config('organization.invitation.android_store_url');
+
+        // Pass the invitation token & code through Google Play's install referrer so a first-time Android install
+        // can automatically show the accept-invite flow without losing the link.
+        if ($state === 'valid' && is_string($androidStoreUrl) && $androidStoreUrl !== '') {
+            $referrer = http_build_query(array_filter([
+                'org_invite_token' => $token,
+                'org_invite_code' => $code !== '' ? $code : null,
+            ], static fn (?string $v) => $v !== null && $v !== ''));
+
+            if ($referrer !== '') {
+                $androidStoreUrl .= (str_contains($androidStoreUrl, '?') ? '&' : '?')
+                    .http_build_query(['referrer' => $referrer]);
+            }
+        }
+
         return response()->view('organization.member-invitation', [
             'state' => $state,
             'organizationName' => $invitation?->organization->name,
             'code' => $state === 'valid' ? $code : null,
             'appLink' => $appLink,
-            'iosStoreUrl' => config('organization.invitation.ios_store_url'),
-            'androidStoreUrl' => config('organization.invitation.android_store_url'),
+            'iosStoreUrl' => $iosStoreUrl,
+            'androidStoreUrl' => $androidStoreUrl,
         ], match ($state) {
             'expired' => 410,
             'invalid' => 404,
