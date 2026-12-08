@@ -24,7 +24,8 @@ use Illuminate\Support\Facades\Route;
 | Corporate organization routes. Loaded by OrganizationServiceProvider under /api/v1.
 |
 | Three separate audiences:
-|   1. Organization Dashboard: dashboard token only (organization admins and Pivot staff).
+|   1. Organization Dashboard: dashboard token only (organization admins and Pivot staff; active members
+|      may only read events, workshops and notices).
 |   2. Pivot staff administration: dashboard token only; policies allow only permitted staff.
 |   3. Mobile App joining: mobile token only.
 |
@@ -52,7 +53,21 @@ Route::prefix('organization/auth')
         Route::post('reset-password', 'confirmResetCode')->middleware('throttle:organization-dashboard-reset-code-confirm')->name('password-reset.confirm');
     });
 
-Route::middleware(['organization.auth:organization-dashboard', 'organization.dashboard'])->group(function () use ($id) {
+// Route parameter constraints shared by every /organizations/{organization}/... group.
+$tenantParameters = [
+    'organization' => $id,
+    'domain' => $id,
+    'redemptionCode' => $id,
+    'membership' => $id,
+    'invitation' => $id,
+    'roleAssignment' => $id,
+    'notice' => $id,
+    'event' => $id,
+    'workshop' => $id,
+    'baseline' => $id,
+];
+
+Route::middleware(['organization.auth:organization-dashboard', 'organization.dashboard'])->group(function () use ($id, $tenantParameters) {
     Route::post('organization/auth/logout', [OrganizationDashboardAuthController::class, 'logout'])->name('organization.auth.logout');
 
     // The signed-in dashboard user's own organizations, roles and permissions.
@@ -66,20 +81,29 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
     Route::get('corporate/roles', [RoleCatalogController::class, 'index'])->name('corporate.roles.index');
     Route::get('corporate/permissions', [PermissionCatalogController::class, 'index'])->name('corporate.permissions.index');
 
+    // Read-only events, workshops and notices. The only tenant routes an active member (ORG_MEMBER without an
+    // administrative role) may enter; administrators and Pivot staff use them as before. Policies still
+    // decide who may read, and every write route below stays closed to members.
+    Route::middleware('organization.tenant:member')
+        ->prefix('organizations/{organization}')
+        ->where($tenantParameters)
+        ->scopeBindings()
+        ->name('organizations.')
+        ->group(function () {
+            Route::get('events', [OrganizationEventController::class, 'index'])->name('events.index');
+            Route::get('events/{event}', [OrganizationEventController::class, 'show'])->name('events.show');
+
+            Route::get('workshops', [OrganizationWorkshopController::class, 'index'])->name('workshops.index');
+            Route::get('workshops/{workshop}', [OrganizationWorkshopController::class, 'show'])->name('workshops.show');
+
+            // Organization notices (not Global Announcements).
+            Route::get('notices', [OrganizationNoticeController::class, 'index'])->name('notices.index');
+            Route::get('notices/{notice}', [OrganizationNoticeController::class, 'show'])->name('notices.show');
+        });
+
     Route::middleware('organization.tenant')
         ->prefix('organizations/{organization}')
-        ->where([
-            'organization' => $id,
-            'domain' => $id,
-            'redemptionCode' => $id,
-            'membership' => $id,
-            'invitation' => $id,
-            'roleAssignment' => $id,
-            'notice' => $id,
-            'event' => $id,
-            'workshop' => $id,
-            'baseline' => $id,
-        ])
+        ->where($tenantParameters)
         ->scopeBindings()
         ->name('organizations.')
         ->group(function () {
@@ -115,18 +139,14 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::post('roles', [OrganizationRoleController::class, 'store'])->name('roles.store');
             Route::delete('roles/{roleAssignment}', [OrganizationRoleController::class, 'destroy'])->name('roles.destroy');
 
-            // Events. Contract kept from the Organization Hub (list: view, writes: updateSettings), with extra
-            // fields, a show route and an image route added. Members see published events through the Hub.
-            Route::get('events', [OrganizationEventController::class, 'index'])->name('events.index');
-            Route::get('events/{event}', [OrganizationEventController::class, 'show'])->name('events.show');
+            // Events. Contract kept from the Organization Hub (writes: updateSettings), with extra fields and an
+            // image route added. The list and show routes are in the member group above.
             Route::post('events', [OrganizationEventController::class, 'store'])->name('events.store');
             Route::match(['put', 'patch'], 'events/{event}', [OrganizationEventController::class, 'update'])->name('events.update');
             Route::delete('events/{event}', [OrganizationEventController::class, 'destroy'])->name('events.destroy');
             Route::post('events/{event}/image', [OrganizationEventController::class, 'uploadImage'])->name('events.image');
 
-            // Workshops
-            Route::get('workshops', [OrganizationWorkshopController::class, 'index'])->name('workshops.index');
-            Route::get('workshops/{workshop}', [OrganizationWorkshopController::class, 'show'])->name('workshops.show');
+            // Workshops. The list and show routes are in the member group above.
             Route::post('workshops', [OrganizationWorkshopController::class, 'store'])->name('workshops.store');
             Route::patch('workshops/{workshop}', [OrganizationWorkshopController::class, 'update'])->name('workshops.update');
             Route::delete('workshops/{workshop}', [OrganizationWorkshopController::class, 'destroy'])->name('workshops.destroy');
@@ -135,8 +155,7 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             // Audit history
             Route::get('audit-logs', [OrganizationAuditLogController::class, 'index'])->name('audit-logs.index');
 
-            // Notices (Organization Hub)
-            Route::get('notices', [OrganizationNoticeController::class, 'index'])->name('notices.index');
+            // Notices (Organization Hub). The list and show routes are in the member group above.
             Route::post('notices', [OrganizationNoticeController::class, 'store'])->name('notices.store');
             Route::match(['put', 'patch'], 'notices/{notice}', [OrganizationNoticeController::class, 'update'])->name('notices.update');
             Route::delete('notices/{notice}', [OrganizationNoticeController::class, 'destroy'])->name('notices.destroy');

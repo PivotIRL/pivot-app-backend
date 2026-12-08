@@ -200,7 +200,7 @@ Fields below are the recommended fields from the architecture document.
 | ORG_OWNER | Highest role for one organization. |
 | ORG_ADMIN | Members, seats, invitations, approved domains/codes and organization settings. |
 | ORG_ANALYST | Read-only access to approved aggregate reports. |
-| ORG_MEMBER | Employee/mobile access only. |
+| ORG_MEMBER | Employee/mobile access. Read-only events and workshops (since 2026-12-07) and notices (since 2026-12-08) in the Organization Dashboard. |
 
 > **Control boundary**
 > Corporate organizations do **not** get their own independent Pivot product instance. They get delegated administration inside one centrally controlled Pivot platform. Pivot Super Admin always keeps the ability to suspend, override or remove organization access.

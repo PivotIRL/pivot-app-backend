@@ -77,12 +77,25 @@ class OrganizationEvent extends Model
         return $payload;
     }
 
-    /** The dashboard payload: everything in the Hub payload, with the newer fields added after it. */
-    public function toDashboardArray(): array
+    /**
+     * Whether a member with read-only dashboard access may read this event: not a draft, and not hidden
+     * from the Hub with is_active. Cancelled events stay readable. Matches OrganizationEventService::all()
+     * with $membersView. (isVisibleToMembers() is the stricter Hub rule for RSVPs: published only.)
+     */
+    public function isReadableByMembers(): bool
+    {
+        return $this->status !== ActivityStatus::DRAFT && (bool) $this->is_active;
+    }
+
+    /**
+     * The dashboard payload: everything in the Hub payload, with the newer fields added after it.
+     * $withCreator false leaves out created_by (for members, who only read).
+     */
+    public function toDashboardArray(bool $withCreator = true): array
     {
         $count = $this->registeredCount();
 
-        return [
+        $payload = [
             ...$this->toApiArray(rsvpCount: $count),
             'category' => $this->category->value,
             'format' => $this->format->value,
@@ -94,6 +107,12 @@ class OrganizationEvent extends Model
             'created_by' => $this->creator ? ['id' => (int) $this->creator->id, 'name' => $this->creator->name] : null,
             'updated_at' => $this->updated_at?->utc()->toISOString(),
         ];
+
+        if (! $withCreator) {
+            unset($payload['created_by']);
+        }
+
+        return $payload;
     }
 
     public function toggleRsvpFor(int $userId): bool

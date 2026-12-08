@@ -78,8 +78,23 @@ class OrganizationAccessService
             return false;
         }
 
-        return $this->rolesIn($user, $organization)
+        return $this->permissionRolesIn($user, $organization)
             ->contains(fn (OrganizationRole $role) => $role->grants($permission));
+    }
+
+    /**
+     * Read-only member access: an active member who is not Pivot staff and holds no administrative role
+     * here. Such a user may only use the member routes (events, workshops and notices, read only), sees no
+     * drafts, no creator details, and only published, unexpired notices.
+     */
+    public function hasMemberAccessOnly(User $user, Organization $organization): bool
+    {
+        if ($user->isPivotStaff() || ! $this->memberships->isActiveMember($organization->id, $user->id)) {
+            return false;
+        }
+
+        return ! $this->rolesIn($user, $organization)
+            ->contains(fn (OrganizationRole $role) => $role->isAdministrative());
     }
 
     /**
@@ -107,8 +122,47 @@ class OrganizationAccessService
 
     /**
      * Would the tenant middleware let this user into the organization's dashboard routes right now?
+     * Administrators get every route their permissions allow; members only the read-only member routes.
      */
     public function canUseDashboard(User $user, Organization $organization): bool
+    {
+        return $this->canAdministerInDashboard($user, $organization)
+            || $this->canUseMemberDashboard($user, $organization);
+    }
+
+    /**
+     * Can the user use the Organization Dashboard at all right now? Checked at login and on every request.
+     */
+    public function hasDashboardAccess(User $user): bool
+    {
+        return $this->hasAdministrativeDashboardAccess($user) || $this->hasMemberDashboardAccess($user);
+    }
+
+    /**
+     * Dashboard access through a Pivot role or an administrative organization role (Owner, Admin, Analyst).
+     * These are the users who are sent sign-in details or setup links.
+     */
+    public function hasAdministrativeDashboardAccess(User $user): bool
+    {
+        if ($user->isPivotStaff()) {
+            return true;
+        }
+
+        return $this->organizations->withAdministrativeRoleHeldBy($user->id)
+            ->contains(fn (Organization $organization) => $this->canAdministerInDashboard($user, $organization));
+    }
+
+    /**
+     * Read-only member access to the dashboard. A user is active in at most one organization.
+     */
+    public function hasMemberDashboardAccess(User $user): bool
+    {
+        $organization = $this->memberships->findActiveForUser($user->id)?->organization;
+
+        return $organization !== null && $this->canUseMemberDashboard($user, $organization);
+    }
+
+    private function canAdministerInDashboard(User $user, Organization $organization): bool
     {
         if ($user->isPivotStaff()) {
             return true;
@@ -117,17 +171,9 @@ class OrganizationAccessService
         return $this->allowsDelegatedAdministration($organization) && $this->canEnterTenant($user, $organization);
     }
 
-    /**
-     * Can the user use the Organization Dashboard at all right now? Checked at login and on every request.
-     */
-    public function hasDashboardAccess(User $user): bool
+    private function canUseMemberDashboard(User $user, Organization $organization): bool
     {
-        if ($user->isPivotStaff()) {
-            return true;
-        }
-
-        return $this->organizations->withAdministrativeRoleHeldBy($user->id)
-            ->contains(fn (Organization $organization) => $this->canUseDashboard($user, $organization));
+        return $this->allowsDelegatedAdministration($organization) && $this->hasMemberAccessOnly($user, $organization);
     }
 
     /**
@@ -138,7 +184,7 @@ class OrganizationAccessService
     public function permissionsIn(User $user, Organization $organization): array
     {
         $roles = $this->allowsDelegatedAdministration($organization)
-            ? $this->rolesIn($user, $organization)
+            ? $this->permissionRolesIn($user, $organization)
             : collect();
 
         return array_values(array_filter(
@@ -146,5 +192,28 @@ class OrganizationAccessService
             fn (OrganizationPermission $permission) => $user->pivot_role?->grants($permission)
                 || $roles->contains(fn (OrganizationRole $role) => $role->grants($permission)),
         ));
+    }
+
+    /**
+     * The roles whose permissions apply here. Anyone holding an administrative role keeps exactly those
+     * roles' permissions, so an ORG_MEMBER assignment or the membership itself adds nothing to an Owner,
+     * Admin or Analyst. Otherwise an active member gets ORG_MEMBER's read-only permissions; ORG_MEMBER is
+     * usually not stored as an assignment, the active membership is what makes someone a member.
+     *
+     * @return Collection<int, OrganizationRole>
+     */
+    private function permissionRolesIn(User $user, Organization $organization): Collection
+    {
+        $administrative = $this->rolesIn($user, $organization)
+            ->filter(fn (OrganizationRole $role) => $role->isAdministrative())
+            ->values();
+
+        if ($administrative->isNotEmpty()) {
+            return $administrative;
+        }
+
+        return $this->memberships->isActiveMember($organization->id, $user->id)
+            ? collect([OrganizationRole::ORG_MEMBER])
+            : collect();
     }
 }

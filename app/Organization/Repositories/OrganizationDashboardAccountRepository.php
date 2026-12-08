@@ -24,6 +24,11 @@ class OrganizationDashboardAccountRepository implements OrganizationDashboardAcc
         return OrganizationDashboardAccount::query()->where('user_id', $userId)->first();
     }
 
+    public function findUserByEmail(string $email): ?User
+    {
+        return User::query()->whereRaw('lower(email) = ?', [Str::lower(trim($email))])->first();
+    }
+
     public function firstOrCreateForUser(User $user): ?OrganizationDashboardAccount
     {
         OrganizationDashboardAccount::query()->insertOrIgnore([

@@ -5,17 +5,33 @@ namespace App\Organization\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationNotice;
+use App\Organization\Services\OrganizationAccessService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * Dashboard endpoints for organization notices. Not related to Global Announcements.
+ *
+ * Members (read-only access) only reach index and show, and see only what the mobile Hub shows them:
+ * published, unexpired notices. Any other notice answers 404 exactly like a missing one.
+ */
 class OrganizationNoticeController extends Controller
 {
-    public function index(Organization $organization): JsonResponse
+    public function __construct(
+        protected OrganizationAccessService $access,
+    ) {}
+
+    public function index(Request $request, Organization $organization): JsonResponse
     {
-        Gate::authorize('view', $organization);
+        Gate::authorize('readNotices', $organization);
 
         $notices = $organization->notices()
+            ->when(
+                $this->access->hasMemberAccessOnly($request->user(), $organization),
+                fn ($query) => $query->publishedAndUnexpired(),
+            )
             ->orderByDesc('is_pinned')
             ->orderByDesc('published_at')
             ->orderByDesc('id')
@@ -26,9 +42,20 @@ class OrganizationNoticeController extends Controller
         return response()->json(['data' => $notices]);
     }
 
+    public function show(Request $request, Organization $organization, OrganizationNotice $notice): JsonResponse
+    {
+        Gate::authorize('readNotices', $organization);
+
+        if ($this->access->hasMemberAccessOnly($request->user(), $organization) && ! $notice->isPublishedAndUnexpired()) {
+            throw (new ModelNotFoundException)->setModel(OrganizationNotice::class, [$notice->getKey()]);
+        }
+
+        return response()->json(['data' => $notice->toApiArray()]);
+    }
+
     public function store(Request $request, Organization $organization): JsonResponse
     {
-        Gate::authorize('updateSettings', $organization);
+        Gate::authorize('manageNotices', $organization);
 
         $data = $request->validate([
             'title' => ['required', 'string', 'max:180'],
@@ -54,7 +81,7 @@ class OrganizationNoticeController extends Controller
 
     public function update(Request $request, Organization $organization, OrganizationNotice $notice): JsonResponse
     {
-        Gate::authorize('updateSettings', $organization);
+        Gate::authorize('manageNotices', $organization);
 
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:180'],
@@ -71,7 +98,7 @@ class OrganizationNoticeController extends Controller
 
     public function destroy(Organization $organization, OrganizationNotice $notice): JsonResponse
     {
-        Gate::authorize('updateSettings', $organization);
+        Gate::authorize('manageNotices', $organization);
 
         $notice->delete();
 

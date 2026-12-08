@@ -21,6 +21,7 @@ abstract class OrganizationActivityRepository implements OrganizationActivityRep
         ?ActivityTimeframe $when,
         ?string $search,
         int $perPage,
+        bool $withoutDrafts = false,
     ): LengthAwarePaginator {
         // Upcoming records list the soonest first; everything else lists the latest first.
         $direction = $when === ActivityTimeframe::UPCOMING ? 'asc' : 'desc';
@@ -28,6 +29,7 @@ abstract class OrganizationActivityRepository implements OrganizationActivityRep
         return $this->recordsOf($organization)
             ->with('creator:id,name')
             ->when($status, fn ($query) => $query->where('status', $status))
+            ->when($withoutDrafts, fn ($query) => $query->where('status', '!=', ActivityStatus::DRAFT))
             ->when($when === ActivityTimeframe::UPCOMING, fn ($query) => $query->upcoming())
             ->when($when === ActivityTimeframe::PAST, fn ($query) => $query->past())
             // % and _ in the search text are matched literally.

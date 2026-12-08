@@ -19,6 +19,7 @@ interface OrganizationActivityRepositoryInterface
         ?ActivityTimeframe $when,
         ?string $search,
         int $perPage,
+        bool $withoutDrafts = false,
     ): LengthAwarePaginator;
 
     public function create(Organization $organization, array $data): Model;

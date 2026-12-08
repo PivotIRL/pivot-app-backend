@@ -58,9 +58,21 @@ class OrganizationEventReadTest extends TestCase
         ];
     }
 
-    public function test_a_member_without_dashboard_access_is_forbidden(): void
+    // Full member coverage (drafts, hidden events, writes) is in OrganizationMemberReadOnlyAccessTest.
+    public function test_a_member_can_list_and_show_published_events(): void
     {
+        $event = $this->makeEvent(['status' => 'published']);
         $this->actingAsRole(OrganizationRole::ORG_MEMBER);
+
+        $this->getJson($this->url())->assertOk()->assertJsonPath('data.0.id', (string) $event->id);
+        $this->getJson($this->url("/{$event->id}"))->assertOk()->assertJsonPath('data.id', (string) $event->id);
+    }
+
+    public function test_a_suspended_member_is_forbidden(): void
+    {
+        $member = $this->makeMember($this->organization);
+        $member->organizationMemberships()->update(['status' => 'suspended']);
+        $this->actingAsDashboard($member);
 
         $this->getJson($this->url())->assertForbidden();
     }

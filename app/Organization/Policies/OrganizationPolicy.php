@@ -106,6 +106,19 @@ class OrganizationPolicy
         return $this->allows($user, OrganizationPermission::EVENTS_VIEW, $organization);
     }
 
+    /**
+     * Reading the event list and an event. Kept from the Organization Hub contract: organization.view
+     * (Owner, Admin, Analyst, Pivot staff) still allows it; events.view adds members (read only).
+     */
+    public function readEvents(User $user, Organization $organization): Response
+    {
+        if ($this->access->hasPermission($user, OrganizationPermission::ORGANIZATION_VIEW, $organization)) {
+            return Response::allow();
+        }
+
+        return $this->allows($user, OrganizationPermission::EVENTS_VIEW, $organization);
+    }
+
     public function manageEvents(User $user, Organization $organization): Response
     {
         return $this->allows($user, OrganizationPermission::EVENTS_MANAGE, $organization);
@@ -119,6 +132,30 @@ class OrganizationPolicy
     public function manageWorkshops(User $user, Organization $organization): Response
     {
         return $this->allows($user, OrganizationPermission::WORKSHOPS_MANAGE, $organization);
+    }
+
+    /**
+     * Reading notices. organization.view (Owner, Admin, Analyst, Pivot staff) still allows it, as before;
+     * notices.view adds members (read only). A refusal keeps the message it always had.
+     */
+    public function readNotices(User $user, Organization $organization): Response
+    {
+        return $this->access->hasPermission($user, OrganizationPermission::ORGANIZATION_VIEW, $organization)
+            || $this->access->hasPermission($user, OrganizationPermission::NOTICES_VIEW, $organization)
+                ? Response::allow()
+                : Response::deny(OrganizationPermission::ORGANIZATION_VIEW->deniedMessage());
+    }
+
+    /**
+     * Creating, editing and deleting notices. notices.manage is held by exactly the roles that hold
+     * organization.settings.update (Super Admin, Owner, Admin), which these routes used before. A refusal
+     * keeps the settings message the routes always returned.
+     */
+    public function manageNotices(User $user, Organization $organization): Response
+    {
+        return $this->access->hasPermission($user, OrganizationPermission::NOTICES_MANAGE, $organization)
+            ? Response::allow()
+            : Response::deny(OrganizationPermission::ORGANIZATION_UPDATE_SETTINGS->deniedMessage());
     }
 
     public function viewReports(User $user, Organization $organization): Response

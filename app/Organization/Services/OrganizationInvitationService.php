@@ -190,7 +190,7 @@ class OrganizationInvitationService
     {
         try {
             Mail::to($invitation->email)->send(
-                new OrganizationInvitationMail($organization, $link, $code, $invitation->expires_at)
+                new OrganizationInvitationMail($organization, $link, $code, $invitation->expires_at, $invitation->email)
             );
 
             return true;
