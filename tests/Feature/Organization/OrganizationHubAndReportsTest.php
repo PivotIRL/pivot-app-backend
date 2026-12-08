@@ -10,6 +10,7 @@ use App\Organization\Enums\Package;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationDailyMetric;
 use App\Organization\Models\OrganizationMembership;
+use App\Organization\Models\OrganizationWorkshop;
 use App\Organization\Services\OrganizationMetricsAggregator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,63 @@ class OrganizationHubAndReportsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.notices.0.is_read', true)
             ->assertJsonPath('data.events.0.is_rsvped', true);
+    }
+
+    public function test_mobile_member_reads_published_workshops_in_hub_and_workshops_endpoint(): void
+    {
+        $org = Organization::factory()->create([
+            'status' => OrganizationStatus::ACTIVE,
+            'package_code' => Package::PREMIUM,
+            'contract_start_at' => now()->subDays(5),
+            'contract_end_at' => now()->addMonths(6),
+        ]);
+        $member = $this->makeUser();
+        OrganizationMembership::factory()->create([
+            'organization_id' => $org->id,
+            'user_id' => $member->id,
+            'status' => MembershipStatus::ACTIVE,
+            'activated_at' => now()->subDay(),
+        ]);
+
+        $published = OrganizationWorkshop::factory()->for($org)->published()->create([
+            'title' => 'Stress Reset Lab',
+            'facilitator_name' => 'Afthal 123',
+            'location' => 'Level 2 Training Room',
+            'capacity' => 25,
+            'image_path' => "organizations/{$org->id}/workshops/cover.jpg",
+            'starts_at' => now()->addDays(2),
+            'ends_at' => now()->addDays(2)->addHour(),
+        ]);
+        OrganizationWorkshop::factory()->for($org)->create([
+            'title' => 'Hidden Draft Workshop',
+            'status' => 'draft',
+            'starts_at' => now()->addDays(3),
+            'ends_at' => now()->addDays(3)->addHour(),
+        ]);
+        OrganizationWorkshop::factory()->for($org)->create([
+            'title' => 'Cancelled Workshop',
+            'status' => 'cancelled',
+            'starts_at' => now()->addDays(4),
+            'ends_at' => now()->addDays(4)->addHour(),
+        ]);
+
+        Sanctum::actingAs($member);
+
+        $hubRes = $this->getJson('/api/v1/organization/hub')->assertOk();
+        $hubRes->assertJsonCount(1, 'data.workshops')
+            ->assertJsonPath('data.workshops.0.id', (string) $published->id)
+            ->assertJsonPath('data.workshops.0.title', 'Stress Reset Lab')
+            ->assertJsonPath('data.workshops.0.facilitator_name', 'Afthal 123')
+            ->assertJsonPath('data.workshops.0.capacity', 25);
+        $this->assertStringContainsString(
+            "organizations/{$org->id}/workshops/cover.jpg",
+            (string) $hubRes->json('data.workshops.0.image_url')
+        );
+
+        $this->getJson('/api/v1/organization/workshops')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', (string) $published->id);
     }
 
     public function test_reports_enforce_k_anonymity_and_aggregate_daily_metrics(): void

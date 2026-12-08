@@ -10,6 +10,7 @@ use App\Organization\Enums\ActivityStatus;
 use App\Organization\Models\OrganizationEvent;
 use App\Organization\Models\OrganizationMembership;
 use App\Organization\Models\OrganizationNotice;
+use App\Organization\Models\OrganizationWorkshop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ class OrganizationHubController extends Controller
         $organization = $this->activeOrganizationFor($user->id);
 
         if (! $organization) {
-            return response()->json(['data' => ['notices' => [], 'events' => []]]);
+            return response()->json(['data' => ['notices' => [], 'events' => [], 'workshops' => []]]);
         }
 
         $now = now();
@@ -58,6 +59,8 @@ class OrganizationHubController extends Controller
             ->pluck('event_id')
             ->flip();
 
+        $workshops = $this->visibleWorkshopsFor($organization, $now);
+
         return response()->json([
             'data' => [
                 'notices' => $notices->map(
@@ -66,7 +69,28 @@ class OrganizationHubController extends Controller
                 'events' => $events->map(
                     fn (OrganizationEvent $event) => $event->toApiArray(isRsvped: $rsvpIds->has($event->id))
                 )->values(),
+                'workshops' => $workshops->map(
+                    fn (OrganizationWorkshop $workshop) => $workshop->toHubArray()
+                )->values(),
             ],
+        ]);
+    }
+
+    public function workshops(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $organization = $this->activeOrganizationFor($user->id);
+
+        if (! $organization) {
+            return response()->json(['data' => []]);
+        }
+
+        $workshops = $this->visibleWorkshopsFor($organization, now());
+
+        return response()->json([
+            'data' => $workshops->map(
+                fn (OrganizationWorkshop $workshop) => $workshop->toHubArray()
+            )->values(),
         ]);
     }
 
@@ -118,5 +142,17 @@ class OrganizationHubController extends Controller
         }
 
         return $org;
+    }
+
+    private function visibleWorkshopsFor(Organization $organization, \Carbon\CarbonInterface $now)
+    {
+        return $organization->workshops()
+            ->where('status', ActivityStatus::PUBLISHED->value)
+            ->where(fn ($q) => $q->where('ends_at', '>=', $now)
+                ->orWhere('starts_at', '>=', $now->copy()->subHours(2)))
+            ->orderBy('starts_at')
+            ->orderBy('id')
+            ->limit(50)
+            ->get();
     }
 }

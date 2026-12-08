@@ -207,6 +207,7 @@ Route::middleware(['organization.auth:sanctum', 'organization.user'])
             ->middleware('throttle:organization-invitation-accept')
             ->name('invitations.decline');
         Route::get('hub', [OrganizationHubController::class, 'show'])->name('hub.show');
+        Route::get('workshops', [OrganizationHubController::class, 'workshops'])->name('workshops.index');
         Route::post('notices/{notice}/read', [OrganizationHubController::class, 'markNoticeRead'])
             ->where('notice', $id)
             ->name('notices.read');
