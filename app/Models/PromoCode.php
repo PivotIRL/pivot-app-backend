@@ -13,6 +13,7 @@ class PromoCode extends Model
 
     protected $fillable = [
         'code',
+        'batch_id',
         'discount_percent',
         'offer_tag',
         'max_redemptions',

@@ -56,6 +56,7 @@ Route::prefix('dashboard')->name('admin.')->group(function () {
         Route::get('membership-plans', [\App\Http\Controllers\Admin\MembershipPlanController::class, 'index'])->name('membership-plans.index');
         Route::put('membership-plans/{plan}', [\App\Http\Controllers\Admin\MembershipPlanController::class, 'update'])->name('membership-plans.update');
         Route::get('promo-codes', [PromoCodeController::class, 'index'])->name('promo-codes.index');
+        Route::post('promo-codes/generate', [PromoCodeController::class, 'generate'])->name('promo-codes.generate');
         Route::post('promo-codes', [PromoCodeController::class, 'store'])->name('promo-codes.store');
         Route::get('promo-codes/{promoCode}/edit', [PromoCodeController::class, 'edit'])->name('promo-codes.edit');
         Route::put('promo-codes/{promoCode}', [PromoCodeController::class, 'update'])->name('promo-codes.update');
