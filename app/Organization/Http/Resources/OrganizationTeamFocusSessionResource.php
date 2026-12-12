@@ -40,6 +40,45 @@ class OrganizationTeamFocusSessionResource extends JsonResource
         $creatorUser = $this->relationLoaded('creator') ? $this->creator : null;
         $activity = $this->relationLoaded('activity') ? $this->activity : null;
 
+        $urgentContacts = $participants
+            ->filter(fn (OrganizationTeamFocusParticipant $p) => $p->isUrgentContact())
+            ->map(function (OrganizationTeamFocusParticipant $p) {
+                $user = $p->relationLoaded('user') ? $p->user : null;
+
+                return [
+                    'user_id' => $p->user_id,
+                    'name' => $user?->name,
+                    'email' => $user?->email,
+                    'avatar_url' => $user?->avatar_url ?? null,
+                    'badge' => TeamFocusParticipantRole::URGENT_CONTACT->badge(),
+                ];
+            })
+            ->values()
+            ->all();
+
+        if ($urgentContacts === [] && $this->urgent_contact_user_id !== null) {
+            $urgentContacts = [[
+                'user_id' => $this->urgent_contact_user_id,
+                'name' => $urgentContactUser?->name,
+                'email' => $urgentContactUser?->email,
+                'avatar_url' => $urgentContactUser?->avatar_url ?? null,
+                'badge' => TeamFocusParticipantRole::URGENT_CONTACT->badge(),
+            ]];
+        }
+
+        $primaryUrgentContact = $urgentContacts[0] ?? [
+            'user_id' => $this->urgent_contact_user_id,
+            'name' => $urgentContactUser?->name,
+            'email' => $urgentContactUser?->email,
+            'avatar_url' => $urgentContactUser?->avatar_url ?? null,
+            'badge' => TeamFocusParticipantRole::URGENT_CONTACT->badge(),
+        ];
+
+        $isViewerUrgentContact = $viewerId !== null && (
+            $myParticipant?->isUrgentContact() === true
+            || collect($urgentContacts)->contains(fn (array $uc) => (int) $uc['user_id'] === (int) $viewerId)
+        );
+
         return [
             'id' => $this->id,
             'organization_id' => $this->organization_id,
@@ -66,13 +105,9 @@ class OrganizationTeamFocusSessionResource extends JsonResource
                 'email' => $creatorUser->email,
                 'avatar_url' => $creatorUser->avatar_url ?? null,
             ] : ['id' => $this->created_by],
-            'urgent_contact' => [
-                'user_id' => $this->urgent_contact_user_id,
-                'name' => $urgentContactUser?->name,
-                'email' => $urgentContactUser?->email,
-                'avatar_url' => $urgentContactUser?->avatar_url ?? null,
-                'badge' => TeamFocusParticipantRole::URGENT_CONTACT->badge(),
-            ],
+            'urgent_contact' => $primaryUrgentContact,
+            'urgent_contacts' => $urgentContacts,
+            'urgent_instructions' => $isViewerUrgentContact ? $this->urgent_instructions : null,
             'activity' => $activity ? [
                 'id' => $activity->id,
                 'activity_title' => $activity->activity_title,

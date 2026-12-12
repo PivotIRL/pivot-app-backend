@@ -55,7 +55,9 @@ class OrganizationTeamFocusService
      *   focus_duration_minutes?: int,
      *   activity_duration_minutes?: int,
      *   activity_id: int,
-     *   urgent_contact_user_id: int,
+     *   urgent_contact_user_id?: ?int,
+     *   urgent_contact_user_ids?: list<int>,
+     *   urgent_instructions?: ?string,
      *   participant_user_ids: list<int>
      * }  $data
      */
@@ -67,25 +69,45 @@ class OrganizationTeamFocusService
     ): OrganizationTeamFocusSession {
         $focusMinutes = (int) ($data['focus_duration_minutes'] ?? self::DEFAULT_FOCUS_DURATION_MINUTES);
         $activityMinutes = (int) ($data['activity_duration_minutes'] ?? self::MIN_ACTIVITY_DURATION_MINUTES);
-        $urgentContactId = (int) $data['urgent_contact_user_id'];
+        $urgentContactIds = array_values(array_unique(array_filter(
+            array_map(
+                'intval',
+                isset($data['urgent_contact_user_ids']) && is_array($data['urgent_contact_user_ids']) && $data['urgent_contact_user_ids'] !== []
+                    ? $data['urgent_contact_user_ids']
+                    : [(int) ($data['urgent_contact_user_id'] ?? 0)]
+            ),
+            fn (int $id) => $id > 0,
+        )));
+
+        if ($urgentContactIds === []) {
+            throw ValidationException::withMessages([
+                'urgent_contact_user_ids' => ['Select at least one Urgent Contact for this session.'],
+            ]);
+        }
+
+        $primaryUrgentContactId = $urgentContactIds[0];
+        $urgentInstructions = isset($data['urgent_instructions']) && trim((string) $data['urgent_instructions']) !== ''
+            ? trim((string) $data['urgent_instructions'])
+            : null;
         $activityId = (int) $data['activity_id'];
 
         $participantIds = array_values(array_unique(array_merge(
             array_map('intval', $data['participant_user_ids']),
-            [$urgentContactId, (int) $actor->id],
+            $urgentContactIds,
+            [(int) $actor->id],
         )));
 
         // If the actor is an Org Admin who is not a roster member of this team, only require roster
-        // membership for the explicitly selected participants + urgent contact.
+        // membership for the explicitly selected participants + urgent contacts.
         $teamMemberIds = $team->members()->pluck('user_id')->map(fn ($id) => (int) $id)->all();
         $requiredTeamMemberIds = array_values(array_unique(array_merge(
             array_map('intval', $data['participant_user_ids']),
-            [$urgentContactId],
+            $urgentContactIds,
         )));
 
         if (array_diff($requiredTeamMemberIds, $teamMemberIds) !== []) {
             throw ValidationException::withMessages([
-                'participant_user_ids' => ['All selected participants and the Urgent Contact must belong to this team.'],
+                'participant_user_ids' => ['All selected participants and Urgent Contacts must belong to this team.'],
             ]);
         }
 
@@ -105,7 +127,7 @@ class OrganizationTeamFocusService
 
         if (array_diff($participantIds, $activeOrgUserIds) !== []) {
             throw ValidationException::withMessages([
-                'participant_user_ids' => ['All participants and the Urgent Contact must be active members of the organization.'],
+                'participant_user_ids' => ['All participants and Urgent Contacts must be active members of the organization.'],
             ]);
         }
 
@@ -140,7 +162,9 @@ class OrganizationTeamFocusService
                 $organization,
                 $team,
                 $actor,
-                $urgentContactId,
+                $primaryUrgentContactId,
+                $urgentContactIds,
+                $urgentInstructions,
                 $activity,
                 $title,
                 $focusMinutes,
@@ -153,7 +177,8 @@ class OrganizationTeamFocusService
                     'organization_id' => $organization->id,
                     'organization_team_id' => $team->id,
                     'created_by' => $actor->id,
-                    'urgent_contact_user_id' => $urgentContactId,
+                    'urgent_contact_user_id' => $primaryUrgentContactId,
+                    'urgent_instructions' => $urgentInstructions,
                     'activity_id' => $activity->id,
                     'title' => $title,
                     'status' => TeamFocusSessionStatus::ACTIVE,
@@ -166,7 +191,7 @@ class OrganizationTeamFocusService
                 ]);
 
                 foreach ($participantIds as $userId) {
-                    $isUrgent = $userId === $urgentContactId;
+                    $isUrgent = in_array($userId, $urgentContactIds, true);
                     $isCreator = $userId === (int) $actor->id;
 
                     OrganizationTeamFocusParticipant::query()->create([
@@ -197,7 +222,9 @@ class OrganizationTeamFocusService
                         'focus_duration_minutes' => $focusMinutes,
                         'activity_duration_minutes' => $activityMinutes,
                         'activity_id' => $activity->id,
-                        'urgent_contact_user_id' => $urgentContactId,
+                        'urgent_contact_user_id' => $primaryUrgentContactId,
+                        'urgent_contact_user_ids' => $urgentContactIds,
+                        'has_urgent_instructions' => $urgentInstructions !== null,
                         'participant_count' => count($participantIds),
                     ],
                     actor: $actor,
@@ -509,74 +536,119 @@ class OrganizationTeamFocusService
         return $session;
     }
 
+    /**
+     * @param  list<int>|int  $newUrgentContactUserIds
+     */
     public function reassignUrgentContact(
         OrganizationTeamFocusSession $session,
-        int $newUrgentContactUserId,
+        array|int $newUrgentContactUserIds,
         User $actor,
+        ?string $urgentInstructions = null,
+        bool $updateInstructions = false,
     ): OrganizationTeamFocusSession {
         $session = $this->syncSessionState($session);
         if (! $session->isActive()) {
             throw new ConflictHttpException('Cannot reassign Urgent Contact on an inactive session.');
         }
 
-        $isTeamMember = $session->team()->first()?->hasMember($newUrgentContactUserId) ?? false;
-        if (! $isTeamMember) {
+        $targetIds = array_values(array_unique(array_filter(
+            array_map('intval', is_array($newUrgentContactUserIds) ? $newUrgentContactUserIds : [$newUrgentContactUserIds]),
+            fn (int $id) => $id > 0,
+        )));
+
+        if ($targetIds === []) {
             throw ValidationException::withMessages([
-                'urgent_contact_user_id' => ['The nominated Urgent Contact must be a member of this team.'],
+                'urgent_contact_user_ids' => ['Select at least one Urgent Contact.'],
             ]);
         }
 
-        $previousUrgentId = (int) $session->urgent_contact_user_id;
+        $teamMemberIds = $session->team()->first()?->members()->pluck('user_id')->map(fn ($id) => (int) $id)->all() ?? [];
+        if (array_diff($targetIds, $teamMemberIds) !== []) {
+            throw ValidationException::withMessages([
+                'urgent_contact_user_ids' => ['Every nominated Urgent Contact must be a member of this team.'],
+            ]);
+        }
 
-        DB::transaction(function () use ($session, $previousUrgentId, $newUrgentContactUserId, $actor) {
-            if ($previousUrgentId !== $newUrgentContactUserId) {
+        $previousUrgentIds = OrganizationTeamFocusParticipant::query()
+            ->where('focus_session_id', $session->id)
+            ->where('role', TeamFocusParticipantRole::URGENT_CONTACT->value)
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+
+        $normalizedInstructions = $urgentInstructions !== null && trim($urgentInstructions) !== ''
+            ? trim($urgentInstructions)
+            : null;
+        $instructionsChanged = $updateInstructions && $normalizedInstructions !== $session->urgent_instructions;
+        $primaryUrgentId = $targetIds[0];
+
+        DB::transaction(function () use (
+            $session,
+            $previousUrgentIds,
+            $targetIds,
+            $primaryUrgentId,
+            $normalizedInstructions,
+            $updateInstructions,
+            $actor,
+        ) {
+            $demotedIds = array_values(array_diff($previousUrgentIds, $targetIds));
+            if ($demotedIds !== []) {
                 OrganizationTeamFocusParticipant::query()
                     ->where('focus_session_id', $session->id)
-                    ->where('user_id', $previousUrgentId)
+                    ->whereIn('user_id', $demotedIds)
                     ->update([
                         'role' => TeamFocusParticipantRole::PARTICIPANT->value,
                         'dnd_mode' => TeamFocusDndMode::PENDING->value,
                     ]);
             }
 
-            $existing = OrganizationTeamFocusParticipant::query()
-                ->where('focus_session_id', $session->id)
-                ->where('user_id', $newUrgentContactUserId)
-                ->first();
+            foreach ($targetIds as $targetUserId) {
+                $existing = OrganizationTeamFocusParticipant::query()
+                    ->where('focus_session_id', $session->id)
+                    ->where('user_id', $targetUserId)
+                    ->first();
 
-            if ($existing) {
-                $existing->forceFill([
-                    'role' => TeamFocusParticipantRole::URGENT_CONTACT,
-                    'dnd_mode' => TeamFocusDndMode::EXEMPT_URGENT_CONTACT,
-                    'notifications_silenced' => false,
-                    'status' => $existing->status === TeamFocusParticipantStatus::LEFT
-                        ? TeamFocusParticipantStatus::NOTIFIED
-                        : $existing->status,
-                    'left_at' => null,
-                ])->save();
-            } else {
-                OrganizationTeamFocusParticipant::query()->create([
-                    'focus_session_id' => $session->id,
-                    'user_id' => $newUrgentContactUserId,
-                    'role' => TeamFocusParticipantRole::URGENT_CONTACT,
-                    'status' => TeamFocusParticipantStatus::NOTIFIED,
-                    'notifications_silenced' => false,
-                    'dnd_mode' => TeamFocusDndMode::EXEMPT_URGENT_CONTACT,
-                ]);
+                if ($existing) {
+                    $existing->forceFill([
+                        'role' => TeamFocusParticipantRole::URGENT_CONTACT,
+                        'dnd_mode' => TeamFocusDndMode::EXEMPT_URGENT_CONTACT,
+                        'notifications_silenced' => false,
+                        'status' => $existing->status === TeamFocusParticipantStatus::LEFT
+                            ? TeamFocusParticipantStatus::NOTIFIED
+                            : $existing->status,
+                        'left_at' => null,
+                    ])->save();
+                } else {
+                    OrganizationTeamFocusParticipant::query()->create([
+                        'focus_session_id' => $session->id,
+                        'user_id' => $targetUserId,
+                        'role' => TeamFocusParticipantRole::URGENT_CONTACT,
+                        'status' => TeamFocusParticipantStatus::NOTIFIED,
+                        'notifications_silenced' => false,
+                        'dnd_mode' => TeamFocusDndMode::EXEMPT_URGENT_CONTACT,
+                    ]);
+                }
             }
 
-            $session->forceFill([
-                'urgent_contact_user_id' => $newUrgentContactUserId,
+            $updates = [
+                'urgent_contact_user_id' => $primaryUrgentId,
                 'version' => $session->version + 1,
-            ])->save();
+            ];
+            if ($updateInstructions) {
+                $updates['urgent_instructions'] = $normalizedInstructions;
+            }
+            $session->forceFill($updates)->save();
 
             $this->audit->record(
                 action: AuditAction::TEAM_FOCUS_URGENT_CONTACT_REASSIGNED,
                 organization: $session->organization_id,
                 target: $session,
                 metadata: [
-                    'previous_urgent_contact_user_id' => $previousUrgentId,
-                    'urgent_contact_user_id' => $newUrgentContactUserId,
+                    'previous_urgent_contact_user_ids' => $previousUrgentIds,
+                    'urgent_contact_user_id' => $primaryUrgentId,
+                    'urgent_contact_user_ids' => $targetIds,
+                    'has_urgent_instructions' => $session->urgent_instructions !== null,
                 ],
                 actor: $actor,
             );
@@ -587,21 +659,39 @@ class OrganizationTeamFocusService
         $this->dispatchBroadcastSafely(new TeamFocusUrgentContactUpdated(
             sessionId: $session->id,
             teamId: $session->organization_team_id,
-            newUrgentContactUserId: $newUrgentContactUserId,
+            newUrgentContactUserIds: $targetIds,
             payload: $this->serializeForBroadcast($session),
         ));
 
+        // Notify newly nominated Urgent Contacts — or all current Urgent Contacts if urgent instructions were updated.
+        $newlyAssignedIds = array_values(array_diff($targetIds, $previousUrgentIds));
+        $notifyUserIds = $instructionsChanged
+            ? $targetIds
+            : ($newlyAssignedIds !== [] ? $newlyAssignedIds : $targetIds);
+
+        $effectiveInstructions = $session->urgent_instructions;
+        $notificationBody = $effectiveInstructions !== null
+            ? "Urgent instructions for {$session->title}: {$effectiveInstructions}"
+            : "You have been nominated as an Urgent Contact for {$session->title}. Keep your notifications enabled.";
+
+        $notificationData = [
+            'type' => 'ORG_FOCUS_URGENT_CONTACT_ASSIGNED',
+            'session_id' => $session->id,
+            'team_id' => $session->organization_team_id,
+            'is_urgent_contact' => 'true',
+        ];
+        if ($effectiveInstructions !== null) {
+            $notificationData['urgent_instructions'] = $effectiveInstructions;
+        }
+
         $this->dispatchJobSafely(
             fn () => SendTeamFocusNotificationJob::dispatch(
-                userIds: [$newUrgentContactUserId],
-                title: 'You Are Now Handling Urgent Matters',
-                body: "You have been nominated as the Urgent Contact for {$session->title}. Keep your notifications enabled.",
-                data: [
-                    'type' => 'ORG_FOCUS_URGENT_CONTACT_ASSIGNED',
-                    'session_id' => $session->id,
-                    'team_id' => $session->organization_team_id,
-                    'is_urgent_contact' => 'true',
-                ],
+                userIds: $notifyUserIds,
+                title: $instructionsChanged && $effectiveInstructions !== null
+                    ? 'Urgent Matter Instructions'
+                    : 'You Are Now Handling Urgent Matters',
+                body: $notificationBody,
+                data: $notificationData,
                 tag: "org_focus_{$session->id}",
             ),
             SendTeamFocusNotificationJob::class,
@@ -870,10 +960,15 @@ class OrganizationTeamFocusService
 
     private function queueStartNotifications(OrganizationTeamFocusSession $session, User $actor): void
     {
-        $urgentUserId = (int) $session->urgent_contact_user_id;
+        $urgentUserIds = $session->participants
+            ->filter(fn (OrganizationTeamFocusParticipant $p) => $p->isUrgentContact())
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+
         $regularUserIds = $session->participants
-            ->where('user_id', '!=', $actor->id)
-            ->where('user_id', '!=', $urgentUserId)
+            ->filter(fn (OrganizationTeamFocusParticipant $p) => (int) $p->user_id !== (int) $actor->id && ! in_array((int) $p->user_id, $urgentUserIds, true))
             ->pluck('user_id')
             ->map(fn ($id) => (int) $id)
             ->values()
@@ -899,18 +994,33 @@ class OrganizationTeamFocusService
             );
         }
 
-        if ($urgentUserId !== (int) $actor->id) {
+        $urgentNotifyIds = array_values(array_filter(
+            $urgentUserIds,
+            fn (int $id) => $id !== (int) $actor->id,
+        ));
+
+        if ($urgentNotifyIds !== []) {
+            $instructions = $session->urgent_instructions;
+            $urgentBody = $instructions !== null
+                ? "{$actor->name} nominated you to handle urgent matters during {$session->title}. Instructions: {$instructions}"
+                : "{$actor->name} nominated you to handle urgent matters during {$session->title}. Keep your notifications enabled.";
+
+            $urgentData = [
+                'type' => 'ORG_FOCUS_SESSION_STARTED',
+                'session_id' => $session->id,
+                'team_id' => $session->organization_team_id,
+                'is_urgent_contact' => 'true',
+            ];
+            if ($instructions !== null) {
+                $urgentData['urgent_instructions'] = $instructions;
+            }
+
             $this->dispatchJobSafely(
                 fn () => SendTeamFocusNotificationJob::dispatch(
-                    userIds: [$urgentUserId],
+                    userIds: $urgentNotifyIds,
                     title: 'Urgent Contact · Team Focus Session Started',
-                    body: "{$actor->name} nominated you to handle urgent matters during {$session->title}. Keep your notifications enabled.",
-                    data: [
-                        'type' => 'ORG_FOCUS_SESSION_STARTED',
-                        'session_id' => $session->id,
-                        'team_id' => $session->organization_team_id,
-                        'is_urgent_contact' => 'true',
-                    ],
+                    body: $urgentBody,
+                    data: $urgentData,
                     tag: "org_focus_{$session->id}",
                 ),
                 SendTeamFocusNotificationJob::class,

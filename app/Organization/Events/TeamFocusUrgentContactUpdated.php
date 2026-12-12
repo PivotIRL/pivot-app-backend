@@ -13,22 +13,32 @@ class TeamFocusUrgentContactUpdated implements ShouldBroadcastNow
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
     /**
+     * @param  list<int>|int  $newUrgentContactUserIds
      * @param  array<string, mixed>  $payload
      */
     public function __construct(
         public int $sessionId,
         public int $teamId,
-        public int $newUrgentContactUserId,
+        public array|int $newUrgentContactUserIds,
         public array $payload,
     ) {}
 
     public function broadcastOn(): array
     {
-        return [
+        $channels = [
             new PrivateChannel('org-focus-session.'.$this->sessionId),
             new PrivateChannel('org-team.'.$this->teamId),
-            new PrivateChannel('user.'.$this->newUrgentContactUserId),
         ];
+
+        $userIds = is_array($this->newUrgentContactUserIds)
+            ? $this->newUrgentContactUserIds
+            : [$this->newUrgentContactUserIds];
+
+        foreach (array_unique(array_map('intval', $userIds)) as $userId) {
+            $channels[] = new PrivateChannel('user.'.$userId);
+        }
+
+        return $channels;
     }
 
     public function broadcastAs(): string

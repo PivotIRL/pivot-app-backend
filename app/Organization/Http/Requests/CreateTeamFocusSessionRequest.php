@@ -27,7 +27,10 @@ class CreateTeamFocusSessionRequest extends FormRequest
                 'max:'.OrganizationTeamFocusService::MAX_ACTIVITY_DURATION_MINUTES,
             ],
             'activity_id' => ['required', 'integer', 'exists:activities,id'],
-            'urgent_contact_user_id' => ['required', 'integer'],
+            'urgent_contact_user_id' => ['required_without:urgent_contact_user_ids', 'nullable', 'integer'],
+            'urgent_contact_user_ids' => ['required_without:urgent_contact_user_id', 'array', 'min:1'],
+            'urgent_contact_user_ids.*' => ['required', 'integer', 'distinct'],
+            'urgent_instructions' => ['nullable', 'string', 'max:1000'],
             'participant_user_ids' => ['required', 'array', 'min:1'],
             'participant_user_ids.*' => ['required', 'integer', 'distinct'],
         ];

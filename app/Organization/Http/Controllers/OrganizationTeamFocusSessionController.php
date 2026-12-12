@@ -151,10 +151,17 @@ class OrganizationTeamFocusSessionController extends Controller
         $focusSession->setRelation('organization', $organization);
         Gate::authorize('manage', $focusSession);
 
+        $validated = $request->validated();
+        $urgentContactIds = isset($validated['urgent_contact_user_ids'])
+            ? array_map('intval', $validated['urgent_contact_user_ids'])
+            : [(int) $validated['urgent_contact_user_id']];
+
         $session = $this->focusSessions->reassignUrgentContact(
             session: $focusSession,
-            newUrgentContactUserId: (int) $request->validated('urgent_contact_user_id'),
+            newUrgentContactUserIds: $urgentContactIds,
             actor: $request->user(),
+            urgentInstructions: $validated['urgent_instructions'] ?? null,
+            updateInstructions: $request->exists('urgent_instructions'),
         );
 
         return response()->json([

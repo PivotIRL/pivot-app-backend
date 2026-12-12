@@ -18,6 +18,7 @@ class OrganizationTeamFocusSession extends Model
         'organization_team_id',
         'created_by',
         'urgent_contact_user_id',
+        'urgent_instructions',
         'activity_id',
         'title',
         'status',

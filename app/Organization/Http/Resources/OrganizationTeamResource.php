@@ -73,8 +73,10 @@ class OrganizationTeamResource extends JsonResource
         if ($this->includeRoster) {
             $data['members'] = $members->map(function (OrganizationTeamMember $member) use ($activeSession, $activeParticipantsByUser) {
                 $participant = $activeParticipantsByUser->get($member->user_id);
-                $isUrgentContact = $activeSession !== null
-                    && (int) $activeSession->urgent_contact_user_id === (int) $member->user_id;
+                $isUrgentContact = $activeSession !== null && (
+                    $participant?->isUrgentContact() === true
+                    || (int) $activeSession->urgent_contact_user_id === (int) $member->user_id
+                );
 
                 return [
                     'id' => $member->id,

@@ -469,4 +469,102 @@ class OrganizationTeamFocusSessionTest extends TestCase
             'reason' => 'Done testing',
         ])->assertOk()->assertJsonPath('data.status', TeamFocusSessionStatus::CANCELLED->value);
     }
+
+    public function test_multiple_urgent_contacts_and_private_urgent_instructions_visibility(): void
+    {
+        Queue::fake();
+
+        $org = $this->createActiveOrg();
+        $admin = $this->makeOrgUser($org, OrganizationRole::ORG_ADMIN);
+        $leader = $this->createActiveMember($org);
+        $urgentA = $this->createActiveMember($org);
+        $urgentB = $this->createActiveMember($org);
+        $regular = $this->createActiveMember($org);
+        $activity = $this->createFocusActivity(15, 'Desk Stretch');
+
+        $this->actingAsDashboard($admin);
+        $teamId = $this->postJson("/api/v1/organizations/{$org->id}/teams", [
+            'name' => 'Support Squad',
+            'members' => [
+                ['user_id' => $leader->id, 'role' => TeamMemberRole::LEADER->value],
+                ['user_id' => $urgentA->id, 'role' => TeamMemberRole::MEMBER->value],
+                ['user_id' => $urgentB->id, 'role' => TeamMemberRole::MEMBER->value],
+                ['user_id' => $regular->id, 'role' => TeamMemberRole::MEMBER->value],
+            ],
+        ])->assertCreated()->json('data.id');
+
+        // Start session with TWO Urgent Contacts and urgent matter instructions.
+        Sanctum::actingAs($leader);
+        $createRes = $this->postJson("/api/v1/organization/teams/{$teamId}/focus-sessions", [
+            'title' => 'Support Deep Work',
+            'focus_duration_minutes' => 30,
+            'activity_duration_minutes' => 15,
+            'activity_id' => $activity->id,
+            'urgent_contact_user_ids' => [$urgentA->id, $urgentB->id],
+            'urgent_instructions' => 'Watch the VIP escalation phone line and page on-call if SLA < 15m.',
+            'participant_user_ids' => [$leader->id, $urgentA->id, $urgentB->id, $regular->id],
+        ])->assertCreated();
+
+        $sessionId = $createRes->json('data.id');
+        $this->assertCount(2, $createRes->json('data.urgent_contacts'));
+        $this->assertEqualsCanonicalizing(
+            [$urgentA->id, $urgentB->id],
+            collect($createRes->json('data.urgent_contacts'))->pluck('user_id')->all(),
+        );
+        // Leader is NOT an Urgent Contact -> must NOT receive urgent_instructions in session response.
+        $this->assertNull($createRes->json('data.urgent_instructions'));
+
+        // Regular participant does NOT receive urgent_instructions.
+        Sanctum::actingAs($regular);
+        $this->getJson("/api/v1/organization/focus-sessions/{$sessionId}")
+            ->assertOk()
+            ->assertJsonPath('data.urgent_instructions', null);
+
+        // Both nominated Urgent Contacts DO receive urgent_instructions.
+        Sanctum::actingAs($urgentA);
+        $this->getJson("/api/v1/organization/focus-sessions/{$sessionId}")
+            ->assertOk()
+            ->assertJsonPath('data.urgent_instructions', 'Watch the VIP escalation phone line and page on-call if SLA < 15m.');
+
+        Sanctum::actingAs($urgentB);
+        $this->getJson("/api/v1/organization/focus-sessions/{$sessionId}")
+            ->assertOk()
+            ->assertJsonPath('data.urgent_instructions', 'Watch the VIP escalation phone line and page on-call if SLA < 15m.');
+
+        // Start notifications: only urgent contacts receive urgent_instructions in push data.
+        Queue::assertPushed(SendTeamFocusNotificationJob::class, function (SendTeamFocusNotificationJob $job) use ($urgentA, $urgentB) {
+            return ($job->data['is_urgent_contact'] ?? null) === 'true'
+                && ($job->data['urgent_instructions'] ?? null) === 'Watch the VIP escalation phone line and page on-call if SLA < 15m.'
+                && collect($job->userIds)->sort()->values()->all() === collect([$urgentA->id, $urgentB->id])->sort()->values()->all();
+        });
+        Queue::assertPushed(SendTeamFocusNotificationJob::class, function (SendTeamFocusNotificationJob $job) use ($regular) {
+            return ($job->data['is_urgent_contact'] ?? null) === 'false'
+                && ! array_key_exists('urgent_instructions', $job->data)
+                && $job->userIds === [$regular->id];
+        });
+
+        // Reassign mid-session to single member ($regular) with updated urgent instructions.
+        Sanctum::actingAs($leader);
+        $reassignRes = $this->patchJson("/api/v1/organization/focus-sessions/{$sessionId}/urgent-contact", [
+            'urgent_contact_user_ids' => [$regular->id],
+            'urgent_instructions' => 'Handle incoming client calls on ext 204.',
+        ])->assertOk();
+        $this->assertCount(1, $reassignRes->json('data.urgent_contacts'));
+        $this->assertSame($regular->id, $reassignRes->json('data.urgent_contact.user_id'));
+        $this->assertNull($reassignRes->json('data.urgent_instructions'));
+
+        // Demoted urgentA no longer sees urgent_instructions.
+        Sanctum::actingAs($urgentA);
+        $this->getJson("/api/v1/organization/focus-sessions/{$sessionId}")
+            ->assertOk()
+            ->assertJsonPath('data.urgent_instructions', null)
+            ->assertJsonPath('data.my_participant.is_urgent_contact', false);
+
+        // Newly assigned regular DOES see updated urgent_instructions.
+        Sanctum::actingAs($regular);
+        $this->getJson("/api/v1/organization/focus-sessions/{$sessionId}")
+            ->assertOk()
+            ->assertJsonPath('data.urgent_instructions', 'Handle incoming client calls on ext 204.')
+            ->assertJsonPath('data.my_participant.is_urgent_contact', true);
+    }
 }
