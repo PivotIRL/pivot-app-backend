@@ -29,6 +29,8 @@ use App\Organization\Models\OrganizationTeam;
 use App\Organization\Models\OrganizationTeamFocusParticipant;
 use App\Organization\Models\OrganizationTeamFocusSession;
 use App\Organization\Services\OrganizationTeamFocusService;
+use Illuminate\Broadcasting\BroadcastException;
+use Illuminate\Contracts\Broadcasting\Factory as BroadcastFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
@@ -405,5 +407,66 @@ class OrganizationTeamFocusSessionTest extends TestCase
         ])->assertForbidden();
         $this->postJson("/api/v1/organization/focus-sessions/{$sessionId}/join")->assertForbidden();
         $this->postJson("/api/v1/organization/focus-sessions/{$sessionId}/cancel")->assertForbidden();
+    }
+
+    public function test_focus_session_mutations_succeed_even_when_broadcaster_is_unreachable(): void
+    {
+        Queue::fake();
+
+        $failingBroadcaster = \Mockery::mock(\Illuminate\Contracts\Broadcasting\Broadcaster::class);
+        $failingBroadcaster->shouldReceive('broadcast')
+            ->andThrow(new BroadcastException('Failed to connect to Reverb (ECONNREFUSED)'));
+
+        $failingFactory = \Mockery::mock(BroadcastFactory::class);
+        $failingFactory->shouldReceive('connection')->andReturn($failingBroadcaster);
+        $failingFactory->shouldReceive('event')->andThrow(new BroadcastException('Failed to connect to Reverb (ECONNREFUSED)'));
+        $failingFactory->shouldReceive('queue')->andThrow(new BroadcastException('Failed to connect to Reverb (ECONNREFUSED)'));
+        $this->app->instance(BroadcastFactory::class, $failingFactory);
+        $this->app->instance('Illuminate\Broadcasting\BroadcastManager', $failingFactory);
+
+        $org = $this->createActiveOrg();
+        $admin = $this->makeOrgUser($org, OrganizationRole::ORG_ADMIN);
+        $leader = $this->createActiveMember($org);
+        $member = $this->createActiveMember($org);
+        $activity = $this->createFocusActivity(15, 'Tea Break');
+
+        $this->actingAsDashboard($admin);
+        $teamId = $this->postJson("/api/v1/organizations/{$org->id}/teams", [
+            'name' => 'Resilient Squad',
+            'members' => [
+                ['user_id' => $leader->id, 'role' => TeamMemberRole::LEADER->value],
+                ['user_id' => $member->id, 'role' => TeamMemberRole::MEMBER->value],
+            ],
+        ])->assertCreated()->json('data.id');
+
+        Sanctum::actingAs($leader);
+        $sessionId = $this->postJson("/api/v1/organization/teams/{$teamId}/focus-sessions", [
+            'title' => 'Offline Reverb Test',
+            'focus_duration_minutes' => 15,
+            'activity_duration_minutes' => 15,
+            'activity_id' => $activity->id,
+            'urgent_contact_user_id' => $member->id,
+            'participant_user_ids' => [$leader->id, $member->id],
+        ])->assertCreated()->json('data.id');
+
+        $this->postJson("/api/v1/organization/focus-sessions/{$sessionId}/heartbeat", [
+            'dnd_mode' => TeamFocusDndMode::MANUAL_ACKNOWLEDGED->value,
+        ])->assertOk()->assertJsonPath('data.my_participant.dnd_mode', TeamFocusDndMode::MANUAL_ACKNOWLEDGED->value);
+
+        $this->postJson("/api/v1/organization/focus-sessions/{$sessionId}/leave")
+            ->assertOk()
+            ->assertJsonPath('data.my_participant.status', TeamFocusParticipantStatus::LEFT->value);
+
+        $this->postJson("/api/v1/organization/focus-sessions/{$sessionId}/join")
+            ->assertOk()
+            ->assertJsonPath('data.my_participant.status', TeamFocusParticipantStatus::ACTIVE->value);
+
+        $this->patchJson("/api/v1/organization/focus-sessions/{$sessionId}/urgent-contact", [
+            'urgent_contact_user_id' => $leader->id,
+        ])->assertOk()->assertJsonPath('data.urgent_contact.user_id', $leader->id);
+
+        $this->postJson("/api/v1/organization/focus-sessions/{$sessionId}/cancel", [
+            'reason' => 'Done testing',
+        ])->assertOk()->assertJsonPath('data.status', TeamFocusSessionStatus::CANCELLED->value);
     }
 }

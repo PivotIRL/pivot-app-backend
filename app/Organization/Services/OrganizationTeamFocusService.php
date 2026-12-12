@@ -31,6 +31,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -213,10 +214,13 @@ class OrganizationTeamFocusService
 
         $session = $this->loadFullSession($session);
 
-        AdvanceTeamFocusSessionJob::dispatch($session->id)->delay($focusEndsAt);
+        $this->dispatchJobSafely(
+            fn () => AdvanceTeamFocusSessionJob::dispatch($session->id)->delay($focusEndsAt),
+            AdvanceTeamFocusSessionJob::class,
+        );
 
         $payload = $this->serializeForBroadcast($session);
-        event(new TeamFocusSessionStarted(
+        $this->dispatchBroadcastSafely(new TeamFocusSessionStarted(
             teamId: $team->id,
             participantUserIds: $participantIds,
             payload: $payload,
@@ -339,9 +343,12 @@ class OrganizationTeamFocusService
         $payload = $this->serializeForBroadcast($updated);
 
         if ($transitionedToActivity && $activityEndsAtForJob !== null) {
-            AdvanceTeamFocusSessionJob::dispatch($updated->id)->delay($activityEndsAtForJob);
+            $this->dispatchJobSafely(
+                fn () => AdvanceTeamFocusSessionJob::dispatch($updated->id)->delay($activityEndsAtForJob),
+                AdvanceTeamFocusSessionJob::class,
+            );
 
-            event(new TeamFocusPhaseChanged(
+            $this->dispatchBroadcastSafely(new TeamFocusPhaseChanged(
                 sessionId: $updated->id,
                 teamId: $updated->organization_team_id,
                 payload: $payload,
@@ -355,22 +362,25 @@ class OrganizationTeamFocusService
                 ->all();
 
             $activityTitle = $updated->activity?->activity_title ?? 'IRL Recovery Activity';
-            SendTeamFocusNotificationJob::dispatch(
-                userIds: $activeUserIds,
-                title: 'Focus Complete — Time for IRL Activity',
-                body: "Transitioning directly to {$activityTitle} ({$updated->activity_duration_minutes} min).",
-                data: [
-                    'type' => 'ORG_FOCUS_PHASE_CHANGED',
-                    'session_id' => $updated->id,
-                    'team_id' => $updated->organization_team_id,
-                    'phase' => TeamFocusPhase::ACTIVITY->value,
-                ],
-                tag: "org_focus_{$updated->id}",
+            $this->dispatchJobSafely(
+                fn () => SendTeamFocusNotificationJob::dispatch(
+                    userIds: $activeUserIds,
+                    title: 'Focus Complete — Time for IRL Activity',
+                    body: "Transitioning directly to {$activityTitle} ({$updated->activity_duration_minutes} min).",
+                    data: [
+                        'type' => 'ORG_FOCUS_PHASE_CHANGED',
+                        'session_id' => $updated->id,
+                        'team_id' => $updated->organization_team_id,
+                        'phase' => TeamFocusPhase::ACTIVITY->value,
+                    ],
+                    tag: "org_focus_{$updated->id}",
+                ),
+                SendTeamFocusNotificationJob::class,
             );
         }
 
         if ($transitionedToCompleted) {
-            event(new TeamFocusSessionCompleted(
+            $this->dispatchBroadcastSafely(new TeamFocusSessionCompleted(
                 sessionId: $updated->id,
                 teamId: $updated->organization_team_id,
                 payload: $payload,
@@ -383,17 +393,20 @@ class OrganizationTeamFocusService
                 ->values()
                 ->all();
 
-            SendTeamFocusNotificationJob::dispatch(
-                userIds: $completedUserIds,
-                title: 'Team Focus Session Completed',
-                body: 'Great work! Your session has ended — notifications are restored and you can return to normal work.',
-                data: [
-                    'type' => 'ORG_FOCUS_SESSION_COMPLETED',
-                    'session_id' => $updated->id,
-                    'team_id' => $updated->organization_team_id,
-                    'phase' => TeamFocusPhase::COMPLETED->value,
-                ],
-                tag: "org_focus_{$updated->id}",
+            $this->dispatchJobSafely(
+                fn () => SendTeamFocusNotificationJob::dispatch(
+                    userIds: $completedUserIds,
+                    title: 'Team Focus Session Completed',
+                    body: 'Great work! Your session has ended — notifications are restored and you can return to normal work.',
+                    data: [
+                        'type' => 'ORG_FOCUS_SESSION_COMPLETED',
+                        'session_id' => $updated->id,
+                        'team_id' => $updated->organization_team_id,
+                        'phase' => TeamFocusPhase::COMPLETED->value,
+                    ],
+                    tag: "org_focus_{$updated->id}",
+                ),
+                SendTeamFocusNotificationJob::class,
             );
         }
 
@@ -571,24 +584,27 @@ class OrganizationTeamFocusService
 
         $session = $this->loadFullSession($session->fresh());
 
-        event(new TeamFocusUrgentContactUpdated(
+        $this->dispatchBroadcastSafely(new TeamFocusUrgentContactUpdated(
             sessionId: $session->id,
             teamId: $session->organization_team_id,
             newUrgentContactUserId: $newUrgentContactUserId,
             payload: $this->serializeForBroadcast($session),
         ));
 
-        SendTeamFocusNotificationJob::dispatch(
-            userIds: [$newUrgentContactUserId],
-            title: 'You Are Now Handling Urgent Matters',
-            body: "You have been nominated as the Urgent Contact for {$session->title}. Keep your notifications enabled.",
-            data: [
-                'type' => 'ORG_FOCUS_URGENT_CONTACT_ASSIGNED',
-                'session_id' => $session->id,
-                'team_id' => $session->organization_team_id,
-                'is_urgent_contact' => 'true',
-            ],
-            tag: "org_focus_{$session->id}",
+        $this->dispatchJobSafely(
+            fn () => SendTeamFocusNotificationJob::dispatch(
+                userIds: [$newUrgentContactUserId],
+                title: 'You Are Now Handling Urgent Matters',
+                body: "You have been nominated as the Urgent Contact for {$session->title}. Keep your notifications enabled.",
+                data: [
+                    'type' => 'ORG_FOCUS_URGENT_CONTACT_ASSIGNED',
+                    'session_id' => $session->id,
+                    'team_id' => $session->organization_team_id,
+                    'is_urgent_contact' => 'true',
+                ],
+                tag: "org_focus_{$session->id}",
+            ),
+            SendTeamFocusNotificationJob::class,
         );
 
         return $session;
@@ -634,7 +650,7 @@ class OrganizationTeamFocusService
 
         $session = $this->loadFullSession($session->fresh());
 
-        event(new TeamFocusSessionCancelled(
+        $this->dispatchBroadcastSafely(new TeamFocusSessionCancelled(
             sessionId: $session->id,
             teamId: $session->organization_team_id,
             payload: $this->serializeForBroadcast($session),
@@ -648,16 +664,19 @@ class OrganizationTeamFocusService
             ->all();
 
         if ($notifyUserIds !== []) {
-            SendTeamFocusNotificationJob::dispatch(
-                userIds: $notifyUserIds,
-                title: 'Team Focus Session Cancelled',
-                body: "{$actor->name} cancelled {$session->title}. Your notifications have been restored.",
-                data: [
-                    'type' => 'ORG_FOCUS_SESSION_CANCELLED',
-                    'session_id' => $session->id,
-                    'team_id' => $session->organization_team_id,
-                ],
-                tag: "org_focus_{$session->id}",
+            $this->dispatchJobSafely(
+                fn () => SendTeamFocusNotificationJob::dispatch(
+                    userIds: $notifyUserIds,
+                    title: 'Team Focus Session Cancelled',
+                    body: "{$actor->name} cancelled {$session->title}. Your notifications have been restored.",
+                    data: [
+                        'type' => 'ORG_FOCUS_SESSION_CANCELLED',
+                        'session_id' => $session->id,
+                        'team_id' => $session->organization_team_id,
+                    ],
+                    tag: "org_focus_{$session->id}",
+                ),
+                SendTeamFocusNotificationJob::class,
             );
         }
 
@@ -813,7 +832,7 @@ class OrganizationTeamFocusService
         OrganizationTeamFocusSession $session,
         OrganizationTeamFocusParticipant $participant,
     ): void {
-        event(new TeamFocusParticipantUpdated(
+        $this->dispatchBroadcastSafely(new TeamFocusParticipantUpdated(
             sessionId: $session->id,
             payload: [
                 'session_id' => $session->id,
@@ -823,6 +842,30 @@ class OrganizationTeamFocusService
                 'participant' => OrganizationTeamFocusSessionResource::formatParticipant($participant),
             ],
         ));
+    }
+
+    private function dispatchBroadcastSafely(object $event): void
+    {
+        try {
+            event($event);
+        } catch (\Throwable $e) {
+            Log::warning('Team Focus broadcast failed; continuing without realtime event.', [
+                'event' => $event::class,
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    private function dispatchJobSafely(callable $dispatcher, string $jobClass): void
+    {
+        try {
+            $dispatcher();
+        } catch (\Throwable $e) {
+            Log::warning('Team Focus background job dispatch failed.', [
+                'job' => $jobClass,
+                'message' => $e->getMessage(),
+            ]);
+        }
     }
 
     private function queueStartNotifications(OrganizationTeamFocusSession $session, User $actor): void
@@ -839,32 +882,38 @@ class OrganizationTeamFocusService
         $activityTitle = $session->activity?->activity_title ?? 'IRL Activity';
 
         if ($regularUserIds !== []) {
-            SendTeamFocusNotificationJob::dispatch(
-                userIds: $regularUserIds,
-                title: "{$session->team?->name}: Team Focus Session Started",
-                body: "{$actor->name} started a {$session->focus_duration_minutes}-min focus session followed by {$activityTitle} ({$session->activity_duration_minutes} min). Silence notifications and join.",
-                data: [
-                    'type' => 'ORG_FOCUS_SESSION_STARTED',
-                    'session_id' => $session->id,
-                    'team_id' => $session->organization_team_id,
-                    'is_urgent_contact' => 'false',
-                ],
-                tag: "org_focus_{$session->id}",
+            $this->dispatchJobSafely(
+                fn () => SendTeamFocusNotificationJob::dispatch(
+                    userIds: $regularUserIds,
+                    title: "{$session->team?->name}: Team Focus Session Started",
+                    body: "{$actor->name} started a {$session->focus_duration_minutes}-min focus session followed by {$activityTitle} ({$session->activity_duration_minutes} min). Silence notifications and join.",
+                    data: [
+                        'type' => 'ORG_FOCUS_SESSION_STARTED',
+                        'session_id' => $session->id,
+                        'team_id' => $session->organization_team_id,
+                        'is_urgent_contact' => 'false',
+                    ],
+                    tag: "org_focus_{$session->id}",
+                ),
+                SendTeamFocusNotificationJob::class,
             );
         }
 
         if ($urgentUserId !== (int) $actor->id) {
-            SendTeamFocusNotificationJob::dispatch(
-                userIds: [$urgentUserId],
-                title: 'Urgent Contact · Team Focus Session Started',
-                body: "{$actor->name} nominated you to handle urgent matters during {$session->title}. Keep your notifications enabled.",
-                data: [
-                    'type' => 'ORG_FOCUS_SESSION_STARTED',
-                    'session_id' => $session->id,
-                    'team_id' => $session->organization_team_id,
-                    'is_urgent_contact' => 'true',
-                ],
-                tag: "org_focus_{$session->id}",
+            $this->dispatchJobSafely(
+                fn () => SendTeamFocusNotificationJob::dispatch(
+                    userIds: [$urgentUserId],
+                    title: 'Urgent Contact · Team Focus Session Started',
+                    body: "{$actor->name} nominated you to handle urgent matters during {$session->title}. Keep your notifications enabled.",
+                    data: [
+                        'type' => 'ORG_FOCUS_SESSION_STARTED',
+                        'session_id' => $session->id,
+                        'team_id' => $session->organization_team_id,
+                        'is_urgent_contact' => 'true',
+                    ],
+                    tag: "org_focus_{$session->id}",
+                ),
+                SendTeamFocusNotificationJob::class,
             );
         }
     }
