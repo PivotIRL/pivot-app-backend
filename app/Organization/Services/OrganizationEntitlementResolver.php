@@ -5,9 +5,13 @@ namespace App\Organization\Services;
 use App\Models\User;
 use App\Models\Users;
 use App\Organization\Enums\MembershipStatus;
+use App\Organization\Enums\OrganizationRole;
 use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Enums\Package;
+use App\Organization\Enums\TeamMemberRole;
 use App\Organization\Models\OrganizationMembership;
+use App\Organization\Models\OrganizationRoleAssignment;
+use App\Organization\Models\OrganizationTeamMember;
 use Illuminate\Support\Carbon;
 
 /**
@@ -90,6 +94,22 @@ class OrganizationEntitlementResolver
 
         $expiresAt = $this->earliestDate($membership->expires_at, $organization->contract_end_at);
 
+        $highestRole = OrganizationRoleAssignment::query()
+            ->where('organization_id', $organization->id)
+            ->where('user_id', $user->id)
+            ->whereNull('revoked_at')
+            ->get()
+            ->map(fn (OrganizationRoleAssignment $assignment) => $assignment->role)
+            ->filter()
+            ->sortByDesc(fn (OrganizationRole $role) => $role->rank())
+            ->first() ?? OrganizationRole::ORG_MEMBER;
+
+        $isTeamLeader = OrganizationTeamMember::query()
+            ->where('organization_id', $organization->id)
+            ->where('user_id', $user->id)
+            ->where('role', TeamMemberRole::LEADER->value)
+            ->exists();
+
         return [
             'effective_package' => $basePackage,
             'limits' => $limits,
@@ -104,6 +124,8 @@ class OrganizationEntitlementResolver
                 'organization_name' => $organization->name,
                 'organization_type' => $organization->organization_type->value,
                 'package_code' => $organization->package_code->value,
+                'role' => $highestRole->value,
+                'is_team_leader' => $isTeamLeader,
                 'membership_status' => $membership->status->value,
                 'status' => $membership->status->value,
                 'joined_via' => $membership->joined_via?->value,

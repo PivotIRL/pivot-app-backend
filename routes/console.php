@@ -42,6 +42,7 @@ Schedule::job(new PurgeExpiredOrganizationMetrics)->dailyAt('01:00');
 Schedule::command('app:purge-old-usage-logs')->dailyAt('02:00');
 Schedule::command('notifications:send-engagement')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('notifications:send-global')->everyMinute()->withoutOverlapping()->runInBackground();
+Schedule::command('organization:advance-focus-sessions')->everyMinute()->withoutOverlapping();
 Schedule::job(new ExpireOrganizationContracts)->daily();
 Schedule::job(new ActivateOrganizationContracts)->daily();
 Schedule::job(new ReconcileOrganizationSeats)->daily();

@@ -109,6 +109,21 @@ class Organization extends Model
         return $this->hasMany(OrganizationWorkshop::class);
     }
 
+    public function teams(): HasMany
+    {
+        return $this->hasMany(OrganizationTeam::class);
+    }
+
+    public function teamFocusSessions(): HasMany
+    {
+        return $this->hasMany(OrganizationTeamFocusSession::class);
+    }
+
+    public function focusSessions(): HasMany
+    {
+        return $this->hasMany(OrganizationTeamFocusSession::class);
+    }
+
     public function auditLogs(): HasMany
     {
         return $this->hasMany(OrganizationAuditLog::class);

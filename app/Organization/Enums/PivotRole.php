@@ -32,6 +32,8 @@ enum PivotRole: string
                 Permission::EVENTS_VIEW,
                 Permission::WORKSHOPS_VIEW,
                 Permission::NOTICES_VIEW,
+                Permission::TEAMS_VIEW,
+                Permission::FOCUS_SESSIONS_VIEW,
                 Permission::REPORTS_VIEW,
                 Permission::AUDIT_LOGS_VIEW,
             ],

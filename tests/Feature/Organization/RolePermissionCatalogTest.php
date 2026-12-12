@@ -130,7 +130,7 @@ class RolePermissionCatalogTest extends TestCase
             ], $roles[$role->value]);
         }
 
-        $this->assertSame(['events.view', 'workshops.view', 'notices.view'], $roles['ORG_MEMBER']['permissions']);
+        $this->assertSame(['events.view', 'workshops.view', 'notices.view', 'teams.view', 'focus_sessions.view'], $roles['ORG_MEMBER']['permissions']);
         $this->assertTrue($roles['ORG_MEMBER']['can_access_dashboard']);
         $this->assertSame(['organization.view', 'reports.view'], $roles['ORG_ANALYST']['permissions']);
     }

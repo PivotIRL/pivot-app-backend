@@ -2,6 +2,7 @@
 
 use App\Organization\Http\Controllers\CorporateAccessController;
 use App\Organization\Http\Controllers\CorporateJoinController;
+use App\Organization\Http\Controllers\MobileOrganizationTeamFocusController;
 use App\Organization\Http\Controllers\OrganizationAuditLogController;
 use App\Organization\Http\Controllers\OrganizationControlController;
 use App\Organization\Http\Controllers\OrganizationController;
@@ -14,6 +15,8 @@ use App\Organization\Http\Controllers\OrganizationMemberController;
 use App\Organization\Http\Controllers\OrganizationNoticeController;
 use App\Organization\Http\Controllers\OrganizationReportController;
 use App\Organization\Http\Controllers\OrganizationRoleController;
+use App\Organization\Http\Controllers\OrganizationTeamController;
+use App\Organization\Http\Controllers\OrganizationTeamFocusSessionController;
 use App\Organization\Http\Controllers\PermissionCatalogController;
 use App\Organization\Http\Controllers\RedemptionCodeController;
 use App\Organization\Http\Controllers\OrganizationWorkshopController;
@@ -65,6 +68,9 @@ $tenantParameters = [
     'event' => $id,
     'workshop' => $id,
     'baseline' => $id,
+    'team' => $id,
+    'focusSession' => $id,
+    'userId' => $id,
 ];
 
 Route::middleware(['organization.auth:organization-dashboard', 'organization.dashboard'])->group(function () use ($id, $tenantParameters) {
@@ -99,6 +105,19 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             // Organization notices (not Global Announcements).
             Route::get('notices', [OrganizationNoticeController::class, 'index'])->name('notices.index');
             Route::get('notices/{notice}', [OrganizationNoticeController::class, 'show'])->name('notices.show');
+
+            // Organization Teams & Team Focus Sessions (member-accessible; policies enforce team/leader scope).
+            Route::get('teams', [OrganizationTeamController::class, 'index'])->name('teams.index');
+            Route::get('teams/{team}', [OrganizationTeamController::class, 'show'])->name('teams.show');
+            Route::get('focus-activities', [OrganizationTeamFocusSessionController::class, 'activities'])->name('focus-activities.index');
+            Route::get('teams/{team}/focus-sessions', [OrganizationTeamFocusSessionController::class, 'index'])->name('teams.focus-sessions.index');
+            Route::post('teams/{team}/focus-sessions', [OrganizationTeamFocusSessionController::class, 'store'])->name('teams.focus-sessions.store');
+            Route::get('focus-sessions/{focusSession}', [OrganizationTeamFocusSessionController::class, 'show'])->name('focus-sessions.show');
+            Route::post('focus-sessions/{focusSession}/join', [OrganizationTeamFocusSessionController::class, 'join'])->name('focus-sessions.join');
+            Route::post('focus-sessions/{focusSession}/heartbeat', [OrganizationTeamFocusSessionController::class, 'heartbeat'])->name('focus-sessions.heartbeat');
+            Route::post('focus-sessions/{focusSession}/leave', [OrganizationTeamFocusSessionController::class, 'leave'])->name('focus-sessions.leave');
+            Route::patch('focus-sessions/{focusSession}/urgent-contact', [OrganizationTeamFocusSessionController::class, 'reassignUrgentContact'])->name('focus-sessions.urgent-contact');
+            Route::post('focus-sessions/{focusSession}/cancel', [OrganizationTeamFocusSessionController::class, 'cancel'])->name('focus-sessions.cancel');
         });
 
     Route::middleware('organization.tenant')
@@ -160,6 +179,14 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::match(['put', 'patch'], 'notices/{notice}', [OrganizationNoticeController::class, 'update'])->name('notices.update');
             Route::delete('notices/{notice}', [OrganizationNoticeController::class, 'destroy'])->name('notices.destroy');
 
+            // Organization Teams administration (ORG_OWNER / ORG_ADMIN).
+            Route::post('teams', [OrganizationTeamController::class, 'store'])->name('teams.store');
+            Route::match(['put', 'patch'], 'teams/{team}', [OrganizationTeamController::class, 'update'])->name('teams.update');
+            Route::delete('teams/{team}', [OrganizationTeamController::class, 'destroy'])->name('teams.destroy');
+            Route::post('teams/{team}/members', [OrganizationTeamController::class, 'addMembers'])->name('teams.members.store');
+            Route::patch('teams/{team}/members/{userId}', [OrganizationTeamController::class, 'updateMemberRole'])->name('teams.members.update');
+            Route::delete('teams/{team}/members/{userId}', [OrganizationTeamController::class, 'removeMember'])->name('teams.members.destroy');
+
             // Privacy-safe Aggregate Reports (B8)
             Route::get('reports/summary', [OrganizationReportController::class, 'summary'])->name('reports.summary');
             Route::get('reports/export', [OrganizationReportController::class, 'exportCsv'])->name('reports.export');
@@ -214,6 +241,35 @@ Route::middleware(['organization.auth:sanctum', 'organization.user'])
         Route::post('events/{event}/rsvp', [OrganizationHubController::class, 'toggleEventRsvp'])
             ->where('event', $id)
             ->name('events.rsvp');
+
+        // Mobile Organization Teams & Team Focus Sessions.
+        Route::get('teams', [MobileOrganizationTeamFocusController::class, 'teams'])->name('teams.index');
+        Route::get('teams/{team}', [MobileOrganizationTeamFocusController::class, 'showTeam'])
+            ->where('team', $id)
+            ->name('teams.show');
+        Route::get('focus-activities', [MobileOrganizationTeamFocusController::class, 'activities'])->name('focus-activities.index');
+        Route::get('focus-sessions/active', [MobileOrganizationTeamFocusController::class, 'activeSession'])->name('focus-sessions.active');
+        Route::post('teams/{team}/focus-sessions', [MobileOrganizationTeamFocusController::class, 'storeSession'])
+            ->where('team', $id)
+            ->name('teams.focus-sessions.store');
+        Route::get('focus-sessions/{focusSession}', [MobileOrganizationTeamFocusController::class, 'showSession'])
+            ->where('focusSession', $id)
+            ->name('focus-sessions.show');
+        Route::post('focus-sessions/{focusSession}/join', [MobileOrganizationTeamFocusController::class, 'joinSession'])
+            ->where('focusSession', $id)
+            ->name('focus-sessions.join');
+        Route::post('focus-sessions/{focusSession}/heartbeat', [MobileOrganizationTeamFocusController::class, 'heartbeatSession'])
+            ->where('focusSession', $id)
+            ->name('focus-sessions.heartbeat');
+        Route::post('focus-sessions/{focusSession}/leave', [MobileOrganizationTeamFocusController::class, 'leaveSession'])
+            ->where('focusSession', $id)
+            ->name('focus-sessions.leave');
+        Route::patch('focus-sessions/{focusSession}/urgent-contact', [MobileOrganizationTeamFocusController::class, 'reassignUrgentContact'])
+            ->where('focusSession', $id)
+            ->name('focus-sessions.urgent-contact');
+        Route::post('focus-sessions/{focusSession}/cancel', [MobileOrganizationTeamFocusController::class, 'cancelSession'])
+            ->where('focusSession', $id)
+            ->name('focus-sessions.cancel');
     });
 
 // Public: the invited person may not have an account yet.

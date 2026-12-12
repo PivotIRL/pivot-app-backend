@@ -34,6 +34,10 @@ enum OrganizationRole: string
             Permission::WORKSHOPS_MANAGE,
             Permission::NOTICES_VIEW,
             Permission::NOTICES_MANAGE,
+            Permission::TEAMS_VIEW,
+            Permission::TEAMS_MANAGE,
+            Permission::FOCUS_SESSIONS_VIEW,
+            Permission::FOCUS_SESSIONS_MANAGE,
             Permission::REPORTS_VIEW,
             Permission::AUDIT_LOGS_VIEW,
         ];
@@ -42,7 +46,13 @@ enum OrganizationRole: string
             self::ORG_OWNER, self::ORG_ADMIN => $administration,
             self::ORG_ANALYST => [Permission::ORGANIZATION_VIEW, Permission::REPORTS_VIEW],
             // Read only, and only for a member who holds no dashboard role here (see OrganizationAccessService).
-            self::ORG_MEMBER => [Permission::EVENTS_VIEW, Permission::WORKSHOPS_VIEW, Permission::NOTICES_VIEW],
+            self::ORG_MEMBER => [
+                Permission::EVENTS_VIEW,
+                Permission::WORKSHOPS_VIEW,
+                Permission::NOTICES_VIEW,
+                Permission::TEAMS_VIEW,
+                Permission::FOCUS_SESSIONS_VIEW,
+            ],
         };
     }
 

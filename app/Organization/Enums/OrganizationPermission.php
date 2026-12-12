@@ -34,6 +34,10 @@ enum OrganizationPermission: string
     case WORKSHOPS_MANAGE = 'workshops.manage';
     case NOTICES_VIEW = 'notices.view';
     case NOTICES_MANAGE = 'notices.manage';
+    case TEAMS_VIEW = 'teams.view';
+    case TEAMS_MANAGE = 'teams.manage';
+    case FOCUS_SESSIONS_VIEW = 'focus_sessions.view';
+    case FOCUS_SESSIONS_MANAGE = 'focus_sessions.manage';
     case REPORTS_VIEW = 'reports.view';
     case AUDIT_LOGS_VIEW = 'audit_logs.view';
 
@@ -83,6 +87,8 @@ enum OrganizationPermission: string
             self::EVENTS_VIEW, self::EVENTS_MANAGE => OrganizationPermissionGroup::EVENTS,
             self::WORKSHOPS_VIEW, self::WORKSHOPS_MANAGE => OrganizationPermissionGroup::WORKSHOPS,
             self::NOTICES_VIEW, self::NOTICES_MANAGE => OrganizationPermissionGroup::NOTICES,
+            self::TEAMS_VIEW, self::TEAMS_MANAGE => OrganizationPermissionGroup::TEAMS,
+            self::FOCUS_SESSIONS_VIEW, self::FOCUS_SESSIONS_MANAGE => OrganizationPermissionGroup::FOCUS_SESSIONS,
             self::REPORTS_VIEW => OrganizationPermissionGroup::REPORTS,
             self::AUDIT_LOGS_VIEW => OrganizationPermissionGroup::AUDIT_LOGS,
         };
@@ -114,6 +120,10 @@ enum OrganizationPermission: string
             self::WORKSHOPS_MANAGE => 'Manage workshops',
             self::NOTICES_VIEW => 'View notices',
             self::NOTICES_MANAGE => 'Manage notices',
+            self::TEAMS_VIEW => 'View teams',
+            self::TEAMS_MANAGE => 'Manage teams',
+            self::FOCUS_SESSIONS_VIEW => 'View team focus sessions',
+            self::FOCUS_SESSIONS_MANAGE => 'Manage team focus sessions',
             self::REPORTS_VIEW => 'View reports',
             self::AUDIT_LOGS_VIEW => 'View audit logs',
         };
@@ -145,6 +155,10 @@ enum OrganizationPermission: string
             self::WORKSHOPS_MANAGE => 'Create, edit and delete workshops.',
             self::NOTICES_VIEW => "View the organization's notices.",
             self::NOTICES_MANAGE => 'Create, edit and delete notices.',
+            self::TEAMS_VIEW => "View the organization's teams and rosters.",
+            self::TEAMS_MANAGE => 'Create, edit and delete teams and assign team leaders.',
+            self::FOCUS_SESSIONS_VIEW => 'View and join team focus sessions.',
+            self::FOCUS_SESSIONS_MANAGE => 'Start, manage and cancel team focus sessions.',
             self::REPORTS_VIEW => "View the organization's reports.",
             self::AUDIT_LOGS_VIEW => "View the organization's audit history.",
         };
@@ -179,6 +193,10 @@ enum OrganizationPermission: string
             self::WORKSHOPS_MANAGE => "You do not have permission to manage this organization's workshops.",
             self::NOTICES_VIEW => "You do not have permission to view this organization's notices.",
             self::NOTICES_MANAGE => "You do not have permission to manage this organization's notices.",
+            self::TEAMS_VIEW => "You do not have permission to view this organization's teams.",
+            self::TEAMS_MANAGE => "You do not have permission to manage this organization's teams.",
+            self::FOCUS_SESSIONS_VIEW => "You do not have permission to view this organization's team focus sessions.",
+            self::FOCUS_SESSIONS_MANAGE => "You do not have permission to manage this organization's team focus sessions.",
             self::REPORTS_VIEW => "You do not have permission to view this organization's reports.",
             self::AUDIT_LOGS_VIEW => "You do not have permission to view this organization's audit logs.",
         };

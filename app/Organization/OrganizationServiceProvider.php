@@ -3,6 +3,7 @@
 namespace App\Organization;
 
 use App\Models\Admin;
+use App\Organization\Console\Commands\AdvanceTeamFocusSessionsCommand;
 use App\Organization\Console\Commands\AssignPivotRoleCommand;
 use App\Organization\Console\Commands\ProvisionDashboardAccountsCommand;
 use App\Organization\Http\Middleware\AuthenticateOrganizationRequest;
@@ -20,10 +21,14 @@ use App\Organization\Models\OrganizationMembership;
 use App\Organization\Models\OrganizationRedemptionCode;
 use App\Organization\Models\OrganizationRoleAssignment;
 use App\Organization\Models\OrganizationScimCredential;
+use App\Organization\Models\OrganizationTeam;
+use App\Organization\Models\OrganizationTeamFocusSession;
 use App\Organization\Models\OrganizationWorkshop;
 use App\Organization\Policies\OrganizationMembershipPolicy;
 use App\Organization\Policies\OrganizationPolicy;
 use App\Organization\Policies\OrganizationRoleAssignmentPolicy;
+use App\Organization\Policies\OrganizationTeamFocusSessionPolicy;
+use App\Organization\Policies\OrganizationTeamPolicy;
 use App\Organization\Repositories\Contracts\OrganizationAuditLogRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationDashboardAccountRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationDashboardResetCodeRepositoryInterface;
@@ -83,7 +88,11 @@ class OrganizationServiceProvider extends ServiceProvider
         $this->registerRoutes();
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AssignPivotRoleCommand::class, ProvisionDashboardAccountsCommand::class]);
+            $this->commands([
+                AssignPivotRoleCommand::class,
+                ProvisionDashboardAccountsCommand::class,
+                AdvanceTeamFocusSessionsCommand::class,
+            ]);
         }
     }
 
@@ -92,6 +101,8 @@ class OrganizationServiceProvider extends ServiceProvider
         Gate::policy(Organization::class, OrganizationPolicy::class);
         Gate::policy(OrganizationRoleAssignment::class, OrganizationRoleAssignmentPolicy::class);
         Gate::policy(OrganizationMembership::class, OrganizationMembershipPolicy::class);
+        Gate::policy(OrganizationTeam::class, OrganizationTeamPolicy::class);
+        Gate::policy(OrganizationTeamFocusSession::class, OrganizationTeamFocusSessionPolicy::class);
 
         // Admin Dashboard: managing organizations needs an active admin on the configured allowlist.
         Gate::define('manage-organizations', function ($user): bool {
@@ -117,6 +128,8 @@ class OrganizationServiceProvider extends ServiceProvider
             'organization_dashboard_account' => OrganizationDashboardAccount::class,
             'organization_event' => OrganizationEvent::class,
             'organization_workshop' => OrganizationWorkshop::class,
+            'organization_team' => OrganizationTeam::class,
+            'organization_team_focus_session' => OrganizationTeamFocusSession::class,
         ]);
     }
 

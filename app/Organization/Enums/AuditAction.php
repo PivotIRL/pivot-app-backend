@@ -57,6 +57,19 @@ enum AuditAction: string
     case ORGANIZATION_WORKSHOP_CANCELLED = 'organization_workshop.cancelled';
     case ORGANIZATION_WORKSHOP_DELETED = 'organization_workshop.deleted';
 
+    case ORGANIZATION_TEAM_CREATED = 'organization_team.created';
+    case ORGANIZATION_TEAM_UPDATED = 'organization_team.updated';
+    case ORGANIZATION_TEAM_DELETED = 'organization_team.deleted';
+    case ORGANIZATION_TEAM_MEMBER_ADDED = 'organization_team.member_added';
+    case ORGANIZATION_TEAM_MEMBER_ROLE_UPDATED = 'organization_team.member_role_updated';
+    case ORGANIZATION_TEAM_MEMBER_REMOVED = 'organization_team.member_removed';
+
+    case TEAM_FOCUS_SESSION_STARTED = 'organization_team_focus_session.started';
+    case TEAM_FOCUS_SESSION_PHASE_CHANGED = 'organization_team_focus_session.phase_changed';
+    case TEAM_FOCUS_SESSION_COMPLETED = 'organization_team_focus_session.completed';
+    case TEAM_FOCUS_SESSION_CANCELLED = 'organization_team_focus_session.cancelled';
+    case TEAM_FOCUS_URGENT_CONTACT_REASSIGNED = 'organization_team_focus_session.urgent_contact_reassigned';
+
     case TENANT_ACCESS_DENIED = 'tenant.access_denied';
 
     case DASHBOARD_LOGIN = 'organization_dashboard.login';

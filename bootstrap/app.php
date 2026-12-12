@@ -23,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withBroadcasting(
         __DIR__.'/../routes/channels.php',
-        ['middleware' => ['auth:sanctum']]
+        ['middleware' => [\App\Organization\Http\Middleware\AuthenticateBroadcastRequest::class]]
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
