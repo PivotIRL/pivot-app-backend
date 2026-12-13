@@ -151,7 +151,7 @@ class OrganizationHubAndReportsTest extends TestCase
             'activated_at' => now()->subDays(5),
         ]);
 
-        // Seed 1 day of raw telemetry (only 1 mood response -> below min_group_size=20).
+        // Seed 1 day of raw telemetry from one member, below the distinct-person threshold.
         $day = now()->utc()->subDay();
         DB::table('focus_session_logs')->insert([
             'user_id' => $member->id,
@@ -187,21 +187,27 @@ class OrganizationHubAndReportsTest extends TestCase
         $this->actingAsDashboard($analyst);
         $this->getJson("/api/v1/organizations/{$org->id}/reports/summary?range=7d")
             ->assertOk()
-            ->assertJsonPath('data.summary.monotasking_blocks', 1)
-            ->assertJsonPath('data.summary.blocked_opens', 1)
-            ->assertJsonPath('data.summary.reclaimed_hours', 1)
+            ->assertJsonPath('data.min_group_size', 20)
+            ->assertJsonPath('data.summary.monotasking_blocks', null)
+            ->assertJsonPath('data.summary.blocked_opens', null)
+            ->assertJsonPath('data.summary.reclaimed_hours', null)
+            ->assertJsonPath('data.summary.suppression_reasons.focus_per_member', 'Fewer than 20 distinct members contributed to focus_per_member in the selected range.')
+            ->assertJsonPath('data.days.0.mood_responses', null)
+            ->assertJsonPath('data.days.0.mood_average', null)
             ->assertJsonPath('data.summary.wellbeing_locked', true)
-            ->assertJsonPath('data.summary.wellbeing_lock_reason', 'below_min_group_size')
+            ->assertJsonPath('data.summary.wellbeing_lock_reason', 'distinct_responder_counts_unavailable')
             ->assertJsonPath('data.summary.mood_average', null);
 
-        // Once >= 20 responses exist, mood trend unlocks cleanly.
+        // Repeated responses cannot unlock mood data before distinct responder counts are collected.
         OrganizationDailyMetric::query()
             ->where('organization_id', $org->id)
             ->update(['mood_response_count' => 25, 'average_mood_score' => 4.2]);
 
         $this->getJson("/api/v1/organizations/{$org->id}/reports/summary?range=7d")
             ->assertOk()
-            ->assertJsonPath('data.summary.wellbeing_locked', false)
-            ->assertJsonPath('data.summary.mood_average', 4.2);
+            ->assertJsonPath('data.summary.wellbeing_locked', true)
+            ->assertJsonPath('data.summary.mood_average', null)
+            ->assertJsonPath('data.days.0.mood_responses', null)
+            ->assertJsonPath('data.days.0.mood_average', null);
     }
 }

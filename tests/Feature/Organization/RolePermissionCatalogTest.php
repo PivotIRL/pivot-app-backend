@@ -268,7 +268,7 @@ class RolePermissionCatalogTest extends TestCase
         sort($delegated);
 
         $this->assertSame($delegated, $granted);
-        $this->assertCount(8, array_filter(OrganizationPermission::cases(), fn ($p) => ! $p->isDelegated()));
+        $this->assertCount(7, array_filter(OrganizationPermission::cases(), fn ($p) => ! $p->isDelegated()));
     }
 
     public function test_every_permission_a_role_lists_is_in_the_permissions_catalog_for_that_user(): void

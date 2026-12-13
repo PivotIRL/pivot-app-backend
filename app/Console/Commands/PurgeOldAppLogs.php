@@ -9,7 +9,6 @@ use App\Models\FocusSessionLogs;
 use App\Models\ActivityLogs;
 use App\Models\GoalLogs;
 use App\Models\EmotionLogs;
-use App\Models\StreakLogs;
 
 class PurgeOldAppLogs extends Command
 {
@@ -25,7 +24,7 @@ class PurgeOldAppLogs extends Command
      *
      * @var string
      */
-    protected $description = 'Delete application usage and analytics logs older than specified days (default 30 days / 1 month)';
+    protected $description = 'Delete application usage and analytics logs older than specified days (default 30 days / 1 month). streak_logs is never purged.';
 
     /**
      * Execute the console command.
@@ -34,6 +33,9 @@ class PurgeOldAppLogs extends Command
     {
         $days = (int) $this->option('days');
         $cutoffDate = now()->subDays($days);
+
+        // streak_logs holds one current-state row per user (longest streak included), so it is
+        // never purged: deleting it would lose the user's streak history.
 
         $this->info("Purging app analytics records older than {$days} days (before {$cutoffDate->toDateTimeString()})...");
 
@@ -46,9 +48,8 @@ class PurgeOldAppLogs extends Command
         $activityCount = ActivityLogs::where('created_at', '<', $cutoffDate)->delete();
         $goalCount = GoalLogs::where('created_at', '<', $cutoffDate)->delete();
         $emotionCount = EmotionLogs::where('created_at', '<', $cutoffDate)->delete();
-        $streakCount = StreakLogs::where('created_at', '<', $cutoffDate)->delete();
 
-        $totalDeleted = $usageCount + $blockCount + $focusCount + $activityCount + $goalCount + $emotionCount + $streakCount;
+        $totalDeleted = $usageCount + $blockCount + $focusCount + $activityCount + $goalCount + $emotionCount;
 
         $this->info("Deleted {$usageCount} App Usage logs.");
         $this->info("Deleted {$totalDeleted} total analytics log records older than {$days} days.");

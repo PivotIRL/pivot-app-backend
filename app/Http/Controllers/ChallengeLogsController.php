@@ -16,6 +16,24 @@ class ChallengeLogsController extends Controller
         $this->challengeLogService = $challengeLogService;
     }
 
+    public function index(Request $request): JsonResponse
+    {
+        try {
+            $logs = $this->challengeLogService->getUserLogs($request->user()->id);
+
+            return response()->json([
+                'success' => true,
+                'data' => $logs,
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to retrieve challenge logs.',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
     public function store(StoreChallengeLogRequest $request): JsonResponse
     {
         try {

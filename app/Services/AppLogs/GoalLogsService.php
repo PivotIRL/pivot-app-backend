@@ -33,4 +33,9 @@ class GoalLogsService
 
         return $this->goalLogsRepository->insertBatch($records);
     }
+
+    public function getUserLogs(int $userId)
+    {
+        return $this->goalLogsRepository->getByUser($userId);
+    }
 }

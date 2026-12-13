@@ -43,7 +43,9 @@ enum OrganizationRole: string
         ];
 
         return match ($this) {
-            self::ORG_OWNER, self::ORG_ADMIN => $administration,
+            // The account owner alone manages reporting settings: creating and locking baselines.
+            self::ORG_OWNER => [...$administration, Permission::ORGANIZATION_MANAGE_REPORTING_SETTINGS],
+            self::ORG_ADMIN => $administration,
             self::ORG_ANALYST => [Permission::ORGANIZATION_VIEW, Permission::REPORTS_VIEW],
             // Read only, and only for a member who holds no dashboard role here (see OrganizationAccessService).
             self::ORG_MEMBER => [
@@ -70,7 +72,7 @@ enum OrganizationRole: string
     {
         return match ($this) {
             self::ORG_OWNER => "The customer's account owner. Full administration of their own organization; can assign Admin, Analyst and Member roles.",
-            self::ORG_ADMIN => 'Day-to-day administrator. Same permissions as the Owner, but can only assign Analyst and Member roles.',
+            self::ORG_ADMIN => 'Day-to-day administrator. Same permissions as the Owner except managing reporting settings, and can only assign Analyst and Member roles.',
             self::ORG_ANALYST => 'Customer staff who only need reports. Can view the organization and its reports.',
             self::ORG_MEMBER => 'An employee using the mobile app. Can view published events, workshops and notices in the Organization Dashboard; cannot change anything.',
         };

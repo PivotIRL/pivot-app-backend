@@ -3,12 +3,14 @@
 namespace App\Organization\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Organization\Enums\MembershipStatus;
 use App\Organization\Http\Requests\ListOrganizationMembersRequest;
 use App\Organization\Http\Requests\MembershipActionRequest;
 use App\Organization\Http\Requests\UpdateOrganizationMemberRequest;
 use App\Organization\Http\Resources\OrganizationMembershipResource;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationMembership;
+use App\Organization\Repositories\Contracts\OrganizationRoleAssignmentRepositoryInterface;
 use App\Organization\Services\MembershipService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +30,30 @@ class OrganizationMemberController extends Controller
         return OrganizationMembershipResource::collection(
             $this->memberships->list($organization, $request->status(), $request->perPage())
         );
+    }
+
+    public function show(
+        Organization $organization,
+        OrganizationMembership $membership,
+        OrganizationRoleAssignmentRepositoryInterface $roleAssignments,
+    ): JsonResponse {
+        Gate::authorize('viewMembers', $organization);
+
+        $membership->setActiveRoles(
+            $roleAssignments->activeRolesFor($membership->user_id, $organization->id),
+        );
+
+        return response()->json([
+            'data' => [
+                'status' => $membership->status->value,
+                'joined_via' => $membership->joined_via?->value,
+                'joined_at' => $membership->joined_at?->utc()->toISOString(),
+                'activated_at' => $membership->activated_at?->utc()->toISOString(),
+                'role' => $membership->activeRoles->first()->value,
+                'seat_used' => $membership->status === MembershipStatus::ACTIVE,
+                'expires_at' => $membership->expires_at?->toDateString(),
+            ],
+        ]);
     }
 
     public function suspend(

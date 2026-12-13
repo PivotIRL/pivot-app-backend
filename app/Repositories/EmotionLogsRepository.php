@@ -30,4 +30,15 @@ class EmotionLogsRepository implements EmotionLogsRepositoryInterface
             ->pluck('count', 'emotion')
             ->map(fn($count) => (int) $count);
     }
+
+    public function getEmotionCountsForUser(int $userId): Collection
+    {
+        return EmotionLogs::query()
+            ->where('user_id', $userId)
+            ->selectRaw('emotion, COUNT(*) as count')
+            ->groupBy('emotion')
+            ->orderByDesc('count')
+            ->pluck('count', 'emotion')
+            ->map(fn($count) => (int) $count);
+    }
 }

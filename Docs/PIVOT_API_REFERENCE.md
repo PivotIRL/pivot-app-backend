@@ -98,15 +98,20 @@
 
 ---
 
-## App Block Log Endpoints (`apiResource`)
+## App Block Log Endpoints (`apiResource` limited to `store`, `update`, `destroy`)
 
-| Method | Endpoint                    | Auth | Description             |
-| ------ | --------------------------- | ---- | ----------------------- |
-| GET    | `/app-block-log`            | Yes  | List app block logs     |
-| POST   | `/app-block-log`            | Yes  | Store batched log events |
-| GET    | `/app-block-log/{id}`       | Yes  | Get one app block log   |
-| PUT    | `/app-block-log/{id}`       | Yes  | Update one app block log |
-| DELETE | `/app-block-log/{id}`       | Yes  | Delete one app block log |
+| Method | Endpoint                             | Auth | Description                     |
+| ------ | ------------------------------------ | ---- | ------------------------------- |
+| POST   | `/app-block-log`                     | Yes  | Store batched log events        |
+| PUT    | `/app-block-log/{id}`                | Yes  | Update one app block log        |
+| DELETE | `/app-block-log/{id}`                | Yes  | Delete one app block log        |
+| GET    | `/app-block-log/user/logs`           | Yes  | The caller's own app block logs |
+| GET    | `/app-block-log/user/statistics`     | Yes  | The caller's own aggregates     |
+
+`GET /app-block-log` and `GET /app-block-log/{id}` are **not** routed: `AppBlockLogController`
+has no `index` or `show` method, so while they were registered they answered `500`. They now
+answer `405` `{"message": "HTTP method is not allowed for this endpoint."}`. Use the two
+user-scoped `GET` routes above instead.
 
 **Frontend request payload:**
 

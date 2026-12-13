@@ -14,4 +14,9 @@ class StreakLogsService
     {
         return $this->streakLogsRepository->updateOrCreateStreak($userId, $data);
     }
+
+    public function getUserLogs(int $userId)
+    {
+        return $this->streakLogsRepository->getByUser($userId);
+    }
 }

@@ -71,6 +71,10 @@ class AppBlockLogController extends Controller
      */
     public function destroy(AppBlockLog $appBlockLog): JsonResponse
     {
+        $appBlockLog = AppBlockLog::query()
+            ->where('user_id', auth('sanctum')->id())
+            ->findOrFail($appBlockLog->getKey());
+
         try {
             $this->appBlockLogService->delete($appBlockLog);
 

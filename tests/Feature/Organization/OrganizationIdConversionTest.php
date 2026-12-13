@@ -7,8 +7,10 @@ use App\Organization\Models\OrganizationDomain;
 use App\Organization\Models\OrganizationEntitlement;
 use App\Organization\Models\OrganizationInvitation;
 use App\Organization\Models\OrganizationMembership;
+use App\Organization\Models\OrganizationReportParticipant;
 use App\Organization\Models\OrganizationRedemptionCode;
 use App\Organization\Models\OrganizationRoleAssignment;
+use App\Organization\Models\OrganizationWeeklyMetric;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +39,7 @@ class OrganizationIdConversionTest extends TestCase
     private const SEEDED_TABLES = [
         'organization_domains', 'organization_entitlements', 'organization_redemption_codes', 'organization_invitations',
         'organization_memberships', 'organization_role_assignments', 'organization_contracts', 'organization_audit_logs',
+        'organization_report_participants', 'organization_weekly_metrics',
     ];
 
     // ------------------------------------------------------------------------------------------------------------
@@ -48,7 +51,7 @@ class OrganizationIdConversionTest extends TestCase
         $this->assertSame('bigint', $this->idType());
 
         $fks = DB::scalar("SELECT COUNT(*) FROM pg_constraint WHERE contype = 'f' AND confrelid = 'organizations'::regclass AND convalidated");
-        $this->assertSame(18, (int) $fks);
+        $this->assertSame(23, (int) $fks);
 
         foreach ([
             'organization_role_assignments_active_unique',
@@ -771,6 +774,21 @@ class OrganizationIdConversionTest extends TestCase
             'organization_id' => $id, 'actor_type' => 'system', 'action' => 'test.action',
             'target_type' => 'organization', 'target_id' => (string) $id,
             'metadata' => json_encode(['organization_id' => $id, 'note' => 'keep']),
+        ]);
+
+        DB::table('organization_report_participants')->insert([
+            'organization_id' => $id,
+            'metric_key' => 'focus_minutes',
+            'fingerprint_key_id' => OrganizationReportParticipant::currentFingerprintKeyId(),
+            'member_fingerprint' => OrganizationReportParticipant::fingerprintFor($id, 123),
+            'metric_date' => now()->toDateString(),
+            'report_version' => (string) Str::uuid(),
+        ]);
+        OrganizationWeeklyMetric::query()->create([
+            'organization_id' => $id,
+            'week_start' => now()->startOfWeek()->toDateString(),
+            'active_members' => 1,
+            'distinct_participants' => 1,
         ]);
     }
 }

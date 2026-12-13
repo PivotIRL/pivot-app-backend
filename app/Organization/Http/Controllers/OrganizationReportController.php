@@ -5,6 +5,7 @@ namespace App\Organization\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationBaseline;
+use App\Organization\Services\OrganizationReportRules;
 use App\Organization\Services\OrganizationReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,7 @@ class OrganizationReportController extends Controller
 {
     public function __construct(
         protected OrganizationReportService $reports,
+        protected OrganizationReportRules $rules,
     ) {}
 
     public function summary(Request $request, Organization $organization): JsonResponse
@@ -28,9 +30,72 @@ class OrganizationReportController extends Controller
         ]);
     }
 
+    public function engagement(Request $request, Organization $organization): JsonResponse
+    {
+        Gate::authorize('viewReports', $organization);
+
+        $range = (string) $request->query('range', '30d');
+
+        return response()->json([
+            'data' => $this->reports->engagement($organization, $range),
+        ]);
+    }
+
+    public function productivity(Request $request, Organization $organization): JsonResponse
+    {
+        Gate::authorize('viewReports', $organization);
+
+        $range = (string) $request->query('range', '30d');
+
+        return response()->json([
+            'data' => $this->reports->productivity($organization, $range),
+        ]);
+    }
+
+    public function challenges(Request $request, Organization $organization): JsonResponse
+    {
+        Gate::authorize('viewReports', $organization);
+
+        $range = (string) $request->query('range', '30d');
+
+        return response()->json([
+            'data' => $this->reports->challenges($organization, $range),
+        ]);
+    }
+
+    public function wellbeing(Request $request, Organization $organization): JsonResponse
+    {
+        Gate::authorize('viewReports', $organization);
+
+        $range = (string) $request->query('range', '30d');
+
+        return response()->json([
+            'data' => $this->reports->wellbeing($organization, $range),
+        ]);
+    }
+
+    public function baseline(Request $request, Organization $organization): JsonResponse
+    {
+        Gate::authorize('viewReports', $organization);
+
+        if (! $this->rules->featureAvailable($organization, 'baseline_reports')) {
+            abort(403, 'The baseline report requires a Premium or Custom package.');
+        }
+
+        $range = (string) $request->query('range', '30d');
+
+        return response()->json([
+            'data' => $this->reports->baselineReport($organization, $range),
+        ]);
+    }
+
     public function storeBaseline(Request $request, Organization $organization): JsonResponse
     {
         Gate::authorize('manageReportingSettings', $organization);
+
+        if (! $this->rules->featureAvailable($organization, 'baseline_reports')) {
+            abort(403, 'Baseline operations require a Premium or Custom package.');
+        }
 
         $data = $request->validate([
             'baseline_start' => ['required', 'date'],
@@ -56,18 +121,22 @@ class OrganizationReportController extends Controller
             'locked_at' => ! empty($data['lock_now']) ? now() : null,
         ]);
 
-        return response()->json(['data' => $baseline], 201);
+        return response()->json(['data' => $this->reports->baselineResponseData($baseline)], 201);
     }
 
     public function lockBaseline(Organization $organization, OrganizationBaseline $baseline): JsonResponse
     {
         Gate::authorize('manageReportingSettings', $organization);
 
+        if (! $this->rules->featureAvailable($organization, 'baseline_reports')) {
+            abort(403, 'Baseline operations require a Premium or Custom package.');
+        }
+
         if ($baseline->locked_at === null) {
             $baseline->forceFill(['locked_at' => now()])->save();
         }
 
-        return response()->json(['data' => $baseline->fresh()]);
+        return response()->json(['data' => $this->reports->baselineResponseData($baseline->fresh())]);
     }
 
     public function exportCsv(Request $request, Organization $organization): StreamedResponse
@@ -80,7 +149,7 @@ class OrganizationReportController extends Controller
 
         return response()->streamDownload(function () use ($report) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, [
+            $headers = [
                 'date',
                 'eligible_members',
                 'active_members',
@@ -94,23 +163,98 @@ class OrganizationReportController extends Controller
                 'onboarding_completed',
                 'mood_responses',
                 'mood_average',
-            ]);
+                'mood_distribution',
+                'challenges_completed',
+                'challenge_participants',
+                'blocking_members',
+                'goals_total',
+                'goals_completed',
+                'goal_completion_rate',
+                'screen_time_minutes',
+                'group_sessions',
+                'group_participants',
+                'articles_assigned',
+                'articles_saved',
+                'weekly_active_members',
+                'weekly_distinct_participants',
+                'seat_limit',
+                'seats_used',
+                'seats_available',
+                'pending_invitations',
+                'suppression_reasons',
+                'record_type',
+            ];
+            fputcsv($out, $headers);
+
+            $emptyRow = array_fill_keys($headers, '');
+            if ($report['days'] === []) {
+                $emptyRow['seat_limit'] = $report['summary']['seat_limit'];
+                $emptyRow['seats_used'] = $report['summary']['seats_used'];
+                $emptyRow['seats_available'] = $report['summary']['seats_available'];
+                $emptyRow['pending_invitations'] = $report['summary']['pending_invitations'];
+                $emptyRow['suppression_reasons'] = json_encode(
+                    $report['summary']['suppression_reasons'] + ['report' => 'No daily metric data is available for this range.'],
+                    JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+                );
+                $emptyRow['record_type'] = 'summary';
+                fputcsv($out, array_values($emptyRow));
+            }
             foreach ($report['days'] as $day) {
-                fputcsv($out, [
-                    $day['date'],
-                    $day['eligible_members'],
-                    $day['active_members'],
-                    $day['focus_minutes'],
-                    $day['reclaimed_minutes'],
-                    $day['monotasking_blocks'],
-                    $day['blocked_opens'],
-                    $day['context_switches_prevented'],
-                    $day['challenges_accepted'],
-                    $day['streak_users'],
-                    $day['onboarding_completed'],
-                    $day['mood_responses'],
-                    $day['mood_average'] ?? '',
-                ]);
+                $row = $emptyRow;
+                foreach ([
+                    'date',
+                    'eligible_members',
+                    'active_members',
+                    'focus_minutes',
+                    'reclaimed_minutes',
+                    'monotasking_blocks',
+                    'blocked_opens',
+                    'context_switches_prevented',
+                    'challenges_accepted',
+                    'challenges_completed',
+                    'challenge_participants',
+                    'blocking_members',
+                    'streak_users',
+                    'onboarding_completed',
+                    'mood_responses',
+                    'mood_average',
+                    'goals_total',
+                    'goals_completed',
+                    'goal_completion_rate',
+                    'screen_time_minutes',
+                    'group_sessions',
+                    'group_participants',
+                    'articles_assigned',
+                    'articles_saved',
+                ] as $field) {
+                    if (array_key_exists($field, $day)) {
+                        $row[$field] = $day[$field] ?? '';
+                    }
+                }
+                $row['mood_distribution'] = $day['mood_distribution'] === null
+                    ? ''
+                    : json_encode($day['mood_distribution'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                $row['seat_limit'] = $report['summary']['seat_limit'];
+                $row['seats_used'] = $report['summary']['seats_used'];
+                $row['seats_available'] = $report['summary']['seats_available'];
+                $row['pending_invitations'] = $report['summary']['pending_invitations'];
+                $row['suppression_reasons'] = json_encode($day['suppression_reasons'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                $row['record_type'] = 'daily';
+                fputcsv($out, array_values($row));
+            }
+
+            foreach ($report['weekly']['active_members'] ?? [] as $week) {
+                $row = $emptyRow;
+                $row['date'] = $week['week_start'];
+                $row['weekly_active_members'] = $week['active_members'] ?? '';
+                $row['weekly_distinct_participants'] = $week['distinct_participants'] ?? '';
+                $row['seat_limit'] = $report['summary']['seat_limit'];
+                $row['seats_used'] = $report['summary']['seats_used'];
+                $row['seats_available'] = $report['summary']['seats_available'];
+                $row['pending_invitations'] = $report['summary']['pending_invitations'];
+                $row['suppression_reasons'] = json_encode($week['suppression_reasons'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                $row['record_type'] = 'weekly';
+                fputcsv($out, array_values($row));
             }
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);

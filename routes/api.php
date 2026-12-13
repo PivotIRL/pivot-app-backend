@@ -93,6 +93,7 @@ Route::prefix('v1')->group(function () {
 
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/user/current-user', [AuthController::class, 'currentUser']);
+        Route::get('/user/usage-report', \App\Http\Controllers\UserUsageReportController::class);
         Route::get('/user/emergency', [AuthController::class, 'currentUserCountry']);
         Route::patch('/user/status', [AuthController::class, 'updateStatus']);
         Route::post('/user/fcm-token', [AuthController::class, 'updateFcmToken']);
@@ -167,33 +168,33 @@ Route::prefix('v1')->group(function () {
         Route::post('/invites/link', [TeamInviteController::class, 'generateLink']);
 
         // App Block Log Routes
-        Route::apiResource('app-block-log', AppBlockLogController::class);
+        Route::apiResource('app-block-log', AppBlockLogController::class)->only(['store', 'update', 'destroy']);
         Route::get('/app-block-log/user/logs', [AppBlockLogController::class, 'userLogs']);
         Route::get('/app-block-log/user/statistics', [AppBlockLogController::class, 'statistics']);
 
         // App Usage Log Routes
-        Route::apiResource('app-usage-log', AppUsageLogsController::class);
         Route::get('/app-usage-log/daily-stats', [AppUsageLogsController::class, 'dailyStats']);
         Route::get('/app-usage-log/summary', [AppUsageLogsController::class, 'summary']);
+        Route::apiResource('app-usage-log', AppUsageLogsController::class);
 
         // challenge log routes
-        Route::apiResource('challenge-log', ChallengeLogsController::class);
+        Route::apiResource('challenge-log', ChallengeLogsController::class)->only(['index', 'store']);
 
         // Activity Logs Routes
-        Route::apiResource('activity-log', ActivityLogsController::class);
+        Route::apiResource('activity-log', ActivityLogsController::class)->only(['index', 'store']);
 
         // Focus logs Routes
-        Route::apiResource('focus-log', FocusSessionLogsController::class);
+        Route::apiResource('focus-log', FocusSessionLogsController::class)->only(['index', 'store']);
 
         // Goal Logs Routes
-        Route::apiResource('goal-log', GoalLogsController::class);
+        Route::apiResource('goal-log', GoalLogsController::class)->only(['index', 'store']);
 
         // Emotion Logs Routes
-        Route::get('emotion-log/counts', [EmotionLogsController::class, 'counts']);
+        Route::get('emotion-log/counts', [EmotionLogsController::class, 'personalCounts']);
         Route::apiResource('emotion-log', EmotionLogsController::class)->only(['store']);
 
         // Streak Logs Routes
-        Route::apiResource('streak-log', StreakLogsController::class);
+        Route::apiResource('streak-log', StreakLogsController::class)->only(['index', 'store']);
 
         // Event Routes
         Route::get('events', [EventController::class, 'index']);

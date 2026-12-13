@@ -64,7 +64,7 @@ class AppUsageLogsRepository implements AppUsageLogsRepositoryInterface
     public function getUserDailyStats(int $userId)
     {
         return AppUsageLogs::where('user_id', $userId)
-            ->selectRaw('DATE(started_at) as usage_date, SUM(usage_minutes) as total_minutes')
+            ->selectRaw('DATE(started_at) as usage_date, SUM(duration_minutes) as total_minutes')
             ->groupBy('usage_date')
             ->orderByDesc('usage_date')
             ->get();
@@ -76,7 +76,7 @@ class AppUsageLogsRepository implements AppUsageLogsRepositoryInterface
     public function getAppSummary(int $userId)
     {
         return AppUsageLogs::where('user_id', $userId)
-            ->selectRaw('app_name, COUNT(*) as total_sessions, SUM(usage_minutes) as total_minutes, AVG(usage_minutes) as avg_minutes')
+            ->selectRaw('app_name, COUNT(*) as total_sessions, SUM(duration_minutes) as total_minutes, AVG(duration_minutes) as avg_minutes')
             ->groupBy('app_name')
             ->orderByDesc('total_minutes')
             ->get();

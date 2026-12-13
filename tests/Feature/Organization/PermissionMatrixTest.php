@@ -32,7 +32,7 @@ class PermissionMatrixTest extends TestCase
     public static function organizationRoleMatrix(): array
     {
         return [
-            'owner' => [OrganizationRole::ORG_OWNER, self::ORG_ADMINISTRATION],
+            'owner' => [OrganizationRole::ORG_OWNER, [...self::ORG_ADMINISTRATION, P::ORGANIZATION_MANAGE_REPORTING_SETTINGS]],
             'admin' => [OrganizationRole::ORG_ADMIN, self::ORG_ADMINISTRATION],
             'analyst' => [OrganizationRole::ORG_ANALYST, [P::ORGANIZATION_VIEW, P::REPORTS_VIEW]],
             'member' => [OrganizationRole::ORG_MEMBER, [

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreAppUsageLogRequest;
+use App\Http\Requests\UpdateAppUsageLogRequest;
 use App\Models\AppUsageLogs;
 use App\Services\AppLogs\AppUsageLogsService;
 use Illuminate\Http\JsonResponse;
@@ -63,6 +64,10 @@ class AppUsageLogsController extends Controller
      */
     public function show(AppUsageLogs $appUsageLog): JsonResponse
     {
+        $appUsageLog = AppUsageLogs::query()
+            ->where('user_id', auth('sanctum')->id())
+            ->findOrFail($appUsageLog->getKey());
+
         try {
             $log = $this->appUsageLogsService->find($appUsageLog->id);
 
@@ -82,7 +87,7 @@ class AppUsageLogsController extends Controller
     /**
      * Update an app usage log.
      */
-    public function update(StoreAppUsageLogRequest $request, AppUsageLogs $appUsageLog): JsonResponse
+    public function update(UpdateAppUsageLogRequest $request, AppUsageLogs $appUsageLog): JsonResponse
     {
         try {
             $updated = $this->appUsageLogsService->update(
@@ -109,6 +114,10 @@ class AppUsageLogsController extends Controller
      */
     public function destroy(AppUsageLogs $appUsageLog): JsonResponse
     {
+        $appUsageLog = AppUsageLogs::query()
+            ->where('user_id', auth('sanctum')->id())
+            ->findOrFail($appUsageLog->getKey());
+
         try {
             $this->appUsageLogsService->delete($appUsageLog);
 
