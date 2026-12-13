@@ -1721,11 +1721,18 @@ class OrganizationReportService
                     $suppressionReasons["goal_achievement.{$weekStart}"] = $reason;
                 }
 
+                // The weekly counts follow the same 20-member rule as the percentage: they are
+                // released only when enough distinct members contributed that week, as for the
+                // range-level total_goals and completed_goals.
+                $countsReleased = $totalGoals !== null
+                    && $completedGoals !== null
+                    && $this->rules->meetsMinimumGroupSize($participantCount);
+
                 return [
                     'week_start' => $weekStart,
                     'achievement_percentage' => $percentage,
-                    'total_goals' => $totalGoals,
-                    'completed_goals' => $completedGoals,
+                    'total_goals' => $countsReleased ? $totalGoals : null,
+                    'completed_goals' => $countsReleased ? $completedGoals : null,
                     'suppression_reason' => $reason,
                 ];
             })

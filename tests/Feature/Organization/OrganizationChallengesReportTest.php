@@ -142,6 +142,57 @@ class OrganizationChallengesReportTest extends TestCase
         $this->assertArrayHasKey('articles_saved', $reasons);
     }
 
+    public function test_weekly_goal_counts_are_hidden_below_twenty_and_released_at_twenty(): void
+    {
+        $organization = $this->organization(Package::STANDARD);
+        $admin = $this->makeOrgUser($organization, OrganizationRole::ORG_ADMIN);
+        $users = [...$this->createMembers($organization, 19), $admin];
+        // Two separate weeks in the 30-day range: one with 19 goal contributors, one with 20.
+        $smallWeekDay = now('UTC')->startOfDay()->subDays(14)->startOfWeek(Carbon::MONDAY);
+        $largeWeekDay = now('UTC')->startOfDay()->subDays(7)->startOfWeek(Carbon::MONDAY);
+        $values = [
+            'eligible_members' => 20,
+            'challenge_acceptances' => 0,
+            'challenges_completed' => 0,
+            'goals_total' => 3,
+            'goals_completed' => 1,
+            'group_sessions' => 0,
+            'group_participants' => 0,
+            'articles_assigned' => 0,
+            'articles_saved' => 0,
+        ];
+
+        $this->seedDailyMetric($organization, $users, $smallWeekDay, $values, participantOverrideCounts: [
+            'goals_total' => 19,
+            'goals_completed' => 19,
+        ]);
+        $this->seedDailyMetric($organization, $users, $largeWeekDay, ['goals_total' => 40, 'goals_completed' => 25] + $values);
+
+        $this->actingAsDashboard($admin);
+        $response = $this->getJson("/api/v1/organizations/{$organization->id}/reports/challenges?range=30d")
+            ->assertOk();
+
+        $weeks = collect($response->json('data.data.goal_achievement.weekly'))->keyBy('week_start');
+        $small = $weeks->get($smallWeekDay->toDateString());
+        $large = $weeks->get($largeWeekDay->toDateString());
+
+        $this->assertNotNull($small);
+        $this->assertNull($small['achievement_percentage']);
+        $this->assertNull($small['total_goals']);
+        $this->assertNull($small['completed_goals']);
+        $this->assertStringContainsString('Fewer than 20 distinct members', (string) $small['suppression_reason']);
+        $this->assertArrayHasKey(
+            'goal_achievement.'.$smallWeekDay->toDateString(),
+            $response->json('data.suppression_reasons'),
+        );
+
+        $this->assertNotNull($large);
+        $this->assertSame(62.5, $large['achievement_percentage']);
+        $this->assertSame(40, $large['total_goals']);
+        $this->assertSame(25, $large['completed_goals']);
+        $this->assertNull($large['suppression_reason']);
+    }
+
     public function test_zero_goal_week_and_zero_participant_values_are_safe(): void
     {
         $organization = $this->organization(Package::PREMIUM);
