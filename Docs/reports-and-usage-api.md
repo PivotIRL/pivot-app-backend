@@ -163,11 +163,10 @@ Who holds them:
 Two consequences worth stating plainly:
 
 - **An Analyst can read every report but cannot open the member detail endpoint** (`403`).
-- **`POST reports/baseline` and the lock endpoint are for the Owner and Pivot Super Admin.** An
-  `ORG_OWNER` or `ORG_ADMIN` gets `403` with
+- **`POST reports/baseline` and the lock endpoint are for the Owner and Pivot Super Admin.**
+  `ORG_ADMIN`, `ORG_ANALYST` and `PIVOT_SUPPORT` get `403` with
   `"You do not have permission to manage this organization's reporting settings."`
-  The specification places baseline create/lock in the Organization Portal; the code does not.
-  See [unresolved item U1](#11-unresolved-documentation-items).
+  See [item U1](#11-unresolved-documentation-items) (resolved).
 
 ### 2.4 Tenant restrictions
 
@@ -310,7 +309,7 @@ See [section 5.8](#58-get-reportsexport) for the full column list.
 | `GET reports/challenges` | `200` | `200` |
 | `GET reports/wellbeing` | **`403`** `The wellbeing report requires a Premium or Custom package.` | `200` |
 | `GET reports/baseline` | **`403`** `The baseline report requires a Premium or Custom package.` | `200` |
-| `POST reports/baseline`, `POST .../lock` | **`403`** (see note) | `200` / `201` for Pivot Super Admin |
+| `POST reports/baseline`, `POST .../lock` | **`403`** (see note) | `201` / `200` for the Owner and Pivot Super Admin |
 | `GET reports/export` | `200`, mood columns blank | `200` |
 | `GET members/{membership}` | `200` | `200` |
 
@@ -327,8 +326,8 @@ The `features` block in every report payload reports the gate state:
   and `summary.work_challenges` is always `null`. Decision D4 is still open.
 
 **Note on the baseline write endpoints.** The policy check runs *before* the package check, so
-the `403` an organization administrator sees is the permission message, not the package
-message. Only a Pivot Super Admin on a `STANDARD` organization sees
+a user without `organization.reporting_settings.manage` sees the permission message, not the
+package message. The Owner or a Pivot Super Admin on a `STANDARD` organization sees
 `Baseline operations require a Premium or Custom package.`
 
 ---
