@@ -8,6 +8,14 @@ use Illuminate\Support\Facades\DB;
 
 class GoalLogsRepository implements GoalLogsRepositoryInterface
 {
+    public function getByUser(int $userId)
+    {
+        return GoalLogs::where('user_id', $userId)
+            ->orderByDesc('goal_date')
+            ->orderByDesc('created_at')
+            ->get();
+    }
+
     public function create(array $data)
     {
         return GoalLogs::create($data);

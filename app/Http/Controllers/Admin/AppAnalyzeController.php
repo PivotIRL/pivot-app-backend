@@ -44,7 +44,7 @@ class AppAnalyzeController extends Controller
                 $kpis = [
                     ['label' => 'Total Blocks', 'value' => AppBlockLog::where('user_id', $userId)->count()],
                     ['label' => 'Successful Blocks', 'value' => AppBlockLog::where('user_id', $userId)->where('success', true)->count()],
-                    ['label' => 'Time Saved', 'value' => AppBlockLog::where('user_id', $userId)->sum('time_saved_minutes') . ' mins'],
+                    ['label' => 'Time Saved', 'value' => AppBlockLog::reclaimedMinutesFor(AppBlockLog::where('user_id', $userId)) . ' mins'],
                 ];
                 break;
 
@@ -141,7 +141,8 @@ class AppAnalyzeController extends Controller
                 break;
 
             case 'streak':
-                $deletedCount = StreakLogs::where('created_at', '<', $cutoffDate)->delete();
+                // streak_logs holds one current-state row per user and is never purged.
+                $deletedCount = 0;
                 $label = 'Streak';
                 break;
 
@@ -153,9 +154,8 @@ class AppAnalyzeController extends Controller
                 $activityCount = ActivityLogs::where('created_at', '<', $cutoffDate)->delete();
                 $goalCount = GoalLogs::where('created_at', '<', $cutoffDate)->delete();
                 $emotionCount = EmotionLogs::where('created_at', '<', $cutoffDate)->delete();
-                $streakCount = StreakLogs::where('created_at', '<', $cutoffDate)->delete();
-
-                $deletedCount = $usageCount + $blockCount + $focusCount + $activityCount + $goalCount + $emotionCount + $streakCount;
+                // streak_logs is never purged (one current-state row per user).
+                $deletedCount = $usageCount + $blockCount + $focusCount + $activityCount + $goalCount + $emotionCount;
                 $label = 'all category';
                 break;
         }

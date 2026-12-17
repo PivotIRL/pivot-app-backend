@@ -29,4 +29,9 @@ class ChallengeLogService
             throw $e;
         }
     }
+
+    public function getUserLogs(int $userId)
+    {
+        return $this->challengeLogRepository->getByUser($userId);
+    }
 }

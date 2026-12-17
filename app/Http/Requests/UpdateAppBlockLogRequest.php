@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\AppBlockLog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -9,7 +10,20 @@ class UpdateAppBlockLogRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user();
+        $user = $this->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        $appBlockLog = $this->route('app_block_log');
+        if ($appBlockLog instanceof AppBlockLog) {
+            AppBlockLog::query()
+                ->where('user_id', $user->id)
+                ->findOrFail($appBlockLog->getKey());
+        }
+
+        return true;
     }
 
     public function rules(): array

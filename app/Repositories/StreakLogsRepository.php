@@ -7,6 +7,11 @@ use App\Repositories\Contracts\StreakLogsRepositoryInterface;
 
 class StreakLogsRepository implements StreakLogsRepositoryInterface
 {
+    public function getByUser(int $userId)
+    {
+        return StreakLogs::where('user_id', $userId)->get();
+    }
+
     public function updateOrCreateStreak(int $userId, array $data)
     {
         $existing = StreakLogs::where('user_id', $userId)->first();

@@ -2,13 +2,27 @@
 
 namespace App\Http\Requests;
 
+use App\Models\AppUsageLogs;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreAppUsageLogRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user();
+        $user = $this->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        $appUsageLog = $this->route('app_usage_log');
+        if ($appUsageLog instanceof AppUsageLogs) {
+            AppUsageLogs::query()
+                ->where('user_id', $user->id)
+                ->findOrFail($appUsageLog->getKey());
+        }
+
+        return true;
     }
 
     public function rules(): array

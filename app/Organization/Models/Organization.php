@@ -149,6 +149,11 @@ class Organization extends Model
         return $this->hasMany(OrganizationDailyMetric::class);
     }
 
+    public function weeklyMetrics(): HasMany
+    {
+        return $this->hasMany(OrganizationWeeklyMetric::class);
+    }
+
     public function baselines(): HasMany
     {
         return $this->hasMany(OrganizationBaseline::class);

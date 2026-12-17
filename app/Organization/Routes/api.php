@@ -142,6 +142,7 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
 
             // Members and seats (B4)
             Route::get('members', [OrganizationMemberController::class, 'index'])->name('members.index');
+            Route::get('members/{membership}', [OrganizationMemberController::class, 'show'])->name('members.show');
             Route::post('members/{membership}/suspend', [OrganizationMemberController::class, 'suspend'])->name('members.suspend');
             Route::post('members/{membership}/restore', [OrganizationMemberController::class, 'restore'])->name('members.restore');
             Route::match(['put', 'patch'], 'members/{membership}', [OrganizationMemberController::class, 'update'])->name('members.update');
@@ -189,6 +190,11 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
 
             // Privacy-safe Aggregate Reports (B8)
             Route::get('reports/summary', [OrganizationReportController::class, 'summary'])->name('reports.summary');
+            Route::get('reports/engagement', [OrganizationReportController::class, 'engagement'])->name('reports.engagement');
+            Route::get('reports/productivity', [OrganizationReportController::class, 'productivity'])->name('reports.productivity');
+            Route::get('reports/challenges', [OrganizationReportController::class, 'challenges'])->name('reports.challenges');
+            Route::get('reports/wellbeing', [OrganizationReportController::class, 'wellbeing'])->name('reports.wellbeing');
+            Route::get('reports/baseline', [OrganizationReportController::class, 'baseline'])->name('reports.baseline');
             Route::get('reports/export', [OrganizationReportController::class, 'exportCsv'])->name('reports.export');
             Route::post('reports/baseline', [OrganizationReportController::class, 'storeBaseline'])->name('reports.baseline.store');
             Route::post('reports/baseline/{baseline}/lock', [OrganizationReportController::class, 'lockBaseline'])->name('reports.baseline.lock');

@@ -30,4 +30,9 @@ class FocusSessionLogsService
 
         return $this->repository->insertBatch($records);
     }
+
+    public function getUserLogs(int $userId)
+    {
+        return $this->repository->getByUser($userId);
+    }
 }

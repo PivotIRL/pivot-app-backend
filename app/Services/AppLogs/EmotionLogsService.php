@@ -35,4 +35,9 @@ class EmotionLogsService
     {
         return $this->emotionLogsRepository->getEmotionCounts();
     }
+
+    public function getEmotionCountsForUser(int $userId): Collection
+    {
+        return $this->emotionLogsRepository->getEmotionCountsForUser($userId);
+    }
 }

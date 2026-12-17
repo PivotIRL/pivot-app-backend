@@ -61,15 +61,18 @@ class AppUsageLogsService
         }
 
         if (isset($data['ended_at']) && isset($appUsageLog->started_at)) {
-            $updateData['usage_minutes'] = $this->calculateUsageMinutes(
+            $updateData['duration_minutes'] = $this->calculateUsageMinutes(
                 $appUsageLog->started_at,
                 $data['ended_at']
             );
-        } elseif (isset($data['usage_minutes'])) {
-            $updateData['usage_minutes'] = $data['usage_minutes'];
+        } elseif (isset($data['duration_minutes'])) {
+            $updateData['duration_minutes'] = $data['duration_minutes'];
         }
 
-        return $this->repository->update($appUsageLog, array_filter($updateData));
+        return $this->repository->update(
+            $appUsageLog,
+            array_filter($updateData, fn ($value) => $value !== null && $value !== '')
+        );
     }
 
     public function delete(AppUsageLogs $appUsageLog): void

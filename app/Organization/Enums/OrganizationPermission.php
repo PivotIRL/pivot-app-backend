@@ -52,7 +52,6 @@ enum OrganizationPermission: string
             self::ORGANIZATION_CREATE,
             self::ORGANIZATION_MANAGE_CONTRACT,
             self::ORGANIZATION_MANAGE_AUTH_SETTINGS,
-            self::ORGANIZATION_MANAGE_REPORTING_SETTINGS,
             self::ORGANIZATION_SUSPEND,
             self::ORGANIZATION_OVERRIDE,
             self::ORGANIZATION_REMOVE,

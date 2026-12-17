@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreEmotionLogsRequest;
 use App\Services\AppLogs\EmotionLogsService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class EmotionLogsController extends Controller
 {
@@ -40,6 +41,14 @@ class EmotionLogsController extends Controller
         return response()->json([
             'success' => true,
             'data' => $this->emotionLogsService->getEmotionCounts(),
+        ]);
+    }
+
+    public function personalCounts(Request $request): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $this->emotionLogsService->getEmotionCountsForUser($request->user()->id),
         ]);
     }
 }

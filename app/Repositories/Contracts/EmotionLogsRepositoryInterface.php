@@ -9,4 +9,5 @@ interface EmotionLogsRepositoryInterface
     public function create(array $data);
     public function insertBatch(array $records): bool;
     public function getEmotionCounts(): Collection;
+    public function getEmotionCountsForUser(int $userId): Collection;
 }
