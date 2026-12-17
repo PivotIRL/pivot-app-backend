@@ -83,7 +83,7 @@ return [
     'invitation' => [
         // Host of the emailed link: {base_url}/organization/join?token=…&code=…
         // It must reach this application.
-        'base_url' => env('ORGANIZATION_INVITE_BASE_URL', 'https://pivotirl.com.au'),
+        'base_url' => env('ORGANIZATION_INVITE_BASE_URL', 'https://api.pivotirl.com.au'),
 
         // Mobile app deep link opened by the "Open in Pivot app" button, e.g. pivot://organization/join.
         // It receives ?token=…&code=…. Set to empty string to disable and show only the code and store links.
