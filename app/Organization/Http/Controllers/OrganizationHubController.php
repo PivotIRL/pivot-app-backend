@@ -3,30 +3,36 @@
 namespace App\Organization\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Organization\Enums\MembershipStatus;
-use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Models\Organization;
 use App\Organization\Enums\ActivityStatus;
 use App\Organization\Models\OrganizationEvent;
-use App\Organization\Models\OrganizationMembership;
 use App\Organization\Models\OrganizationNotice;
 use App\Organization\Models\OrganizationWorkshop;
+use App\Organization\Services\ActiveOrganizationResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Mobile-side organization hub endpoints (sanctum guard): notices & upcoming events for the signed-in user's active org.
  */
 class OrganizationHubController extends Controller
 {
+    public function __construct(protected ActiveOrganizationResolver $activeOrganizations) {}
+
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
-        $organization = $this->activeOrganizationFor($user->id);
+        $organization = $this->activeOrganizations->forUser($user->id);
 
         if (! $organization) {
-            return response()->json(['data' => ['notices' => [], 'events' => [], 'workshops' => []]]);
+            return response()->json(['data' => [
+                'notices' => [],
+                'events' => [],
+                'workshops' => [],
+                'can_view_reports' => false,
+            ]]);
         }
 
         $now = now();
@@ -72,6 +78,10 @@ class OrganizationHubController extends Controller
                 'workshops' => $workshops->map(
                     fn (OrganizationWorkshop $workshop) => $workshop->toHubArray()
                 )->values(),
+                // Whether the Reports entry may be shown. It is the same policy check the report endpoints
+                // run (viewReports), so it says nothing about the user's roles. The server still decides
+                // on every report request.
+                'can_view_reports' => Gate::forUser($user)->allows('viewReports', $organization),
             ],
         ]);
     }
@@ -79,7 +89,7 @@ class OrganizationHubController extends Controller
     public function workshops(Request $request): JsonResponse
     {
         $user = $request->user();
-        $organization = $this->activeOrganizationFor($user->id);
+        $organization = $this->activeOrganizations->forUser($user->id);
 
         if (! $organization) {
             return response()->json(['data' => []]);
@@ -97,7 +107,7 @@ class OrganizationHubController extends Controller
     public function markNoticeRead(Request $request, OrganizationNotice $notice): JsonResponse
     {
         $user = $request->user();
-        $organization = $this->activeOrganizationFor($user->id);
+        $organization = $this->activeOrganizations->forUser($user->id);
 
         if (! $organization || (int) $notice->organization_id !== (int) $organization->id) {
             abort(404);
@@ -111,7 +121,7 @@ class OrganizationHubController extends Controller
     public function toggleEventRsvp(Request $request, OrganizationEvent $event): JsonResponse
     {
         $user = $request->user();
-        $organization = $this->activeOrganizationFor($user->id);
+        $organization = $this->activeOrganizations->forUser($user->id);
 
         if (! $organization || (int) $event->organization_id !== (int) $organization->id || ! $event->isVisibleToMembers()) {
             abort(404);
@@ -120,28 +130,6 @@ class OrganizationHubController extends Controller
         $isRsvped = $event->toggleRsvpFor($user->id);
 
         return response()->json(['is_rsvped' => $isRsvped]);
-    }
-
-    private function activeOrganizationFor(int $userId): ?Organization
-    {
-        $now = now();
-        $membership = OrganizationMembership::query()
-            ->with('organization')
-            ->where('user_id', $userId)
-            ->where('status', MembershipStatus::ACTIVE->value)
-            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now))
-            ->latest('activated_at')
-            ->first();
-
-        $org = $membership?->organization;
-        if (! $org || $org->trashed() || $org->status !== OrganizationStatus::ACTIVE) {
-            return null;
-        }
-        if ($org->contract_end_at && $org->contract_end_at->lessThanOrEqualTo($now)) {
-            return null;
-        }
-
-        return $org;
     }
 
     private function visibleWorkshopsFor(Organization $organization, \Carbon\CarbonInterface $now)

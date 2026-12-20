@@ -123,7 +123,7 @@ Some endpoints use a dotted key to point at one slice of a series, for example
 | Endpoint group | Guard | Header |
 |---|---|---|
 | `/organizations/{organization}/reports/*`, `/organizations/{organization}/members/{membership}` | `organization-dashboard` (Sanctum token with the `organization-dashboard` ability) | `Authorization: Bearer <dashboardToken>` |
-| `/user/usage-report` and every personal log endpoint | `sanctum` (mobile token) | `Authorization: Bearer <mobileToken>` |
+| `/organization/reports/*` (mobile, section 5.9), `/user/usage-report` and every personal log endpoint | `sanctum` (mobile token) | `Authorization: Bearer <mobileToken>` |
 | `/leaderboard`, `/leaderboard/emotion` | none (public) | — |
 
 The two token types are not interchangeable. A mobile token on a dashboard route, or the
@@ -198,6 +198,7 @@ Two consequences worth stating plainly:
 | `403` | Policy refusal, tenant refusal, package refusal, cross-organization input, suspended or expired organization, disabled dashboard account. |
 | `404` | Unknown or unrelated organization; a `{membership}` or `{baseline}` outside this organization; an ID that fails the `[0-9]{1,19}` constraint; another user's log record. |
 | `422` | Validation failure (`range`, baseline body, `user_id` prohibited). Message is `"Invalid data provided."` with an `errors` map. |
+| `429` | Mobile organization reports only: more than 30 requests per minute for one user. `{"message": "Too Many Attempts."}` with `Retry-After`. |
 | `500` | Unhandled error. The personal log endpoints catch exceptions and return `{"success": false, "message": "…", "error": "…"}`. |
 
 ---
@@ -1094,6 +1095,75 @@ The safe single-member view for the Organization Portal (specification part 2A, 
 | Item | Value |
 |---|---|
 | Guard | `organization-dashboard` |
+### 5.9 Mobile organization reports (`/api/v1/organization/reports/*`)
+
+Read-only mobile access to the same reports, for Owner, Admin and Analyst users. The behaviour
+below is covered by `tests/Feature/Organization/MobileOrganizationReportsTest.php` (21 tests,
+scratch database).
+
+| Method | Path | Mirrors dashboard route | Package |
+|---|---|---|---|
+| `GET` | `/api/v1/organization/reports/summary` | `reports/summary` | any |
+| `GET` | `/api/v1/organization/reports/engagement` | `reports/engagement` | any |
+| `GET` | `/api/v1/organization/reports/productivity` | `reports/productivity` | any |
+| `GET` | `/api/v1/organization/reports/challenges` | `reports/challenges` | any |
+| `GET` | `/api/v1/organization/reports/wellbeing` | `reports/wellbeing` | Premium / Custom |
+| `GET` | `/api/v1/organization/reports/baseline` | `reports/baseline` | Premium / Custom |
+
+**Authentication.** `sanctum` guard with the mobile token (`Authorization: Bearer <mobileToken>`),
+the same as the other `/organization/*` mobile routes. A dashboard token, a missing token or an
+invalid token returns `401`.
+
+**Which organization.** The client sends no organization ID. The server uses the authenticated
+user's own active organization (`ActiveOrganizationResolver`, shared with `GET /organization/hub`
+and the Team Focus mobile routes): an `active` membership that has not expired, in an organization
+that is not deleted, is `active` and whose contract has not ended. `organization_id` or
+`organization` in the query string is ignored (tested).
+
+**Authorization.** The existing `viewReports` policy (`reports.view`: Owner, Admin, Analyst). Plain
+members get `403`. A role without an active membership gets `403`. Pivot staff have no special
+mobile access. A staff user without an active membership gets `403` (tested). A staff user who
+also holds an active membership would get a response for that one organization only; that is
+behaviour **by code reading** and has **not been directly tested**.
+
+**Payloads.** Identical to the dashboard reports (sections 5.1 to 5.6). The tests compare the mobile
+JSON with the dashboard JSON for all six sections and all four ranges and require them to be
+equal. Suppression (minimum group size 20), `suppression_reasons` and the aggregate-only rule are
+unchanged. The tests also scan every response for identity keys (`user_id`, `email`, `name`,
+`member_fingerprint`, and so on) and member emails and names.
+
+**Range.** `7d`, `30d`, `90d`, `12m`. Default `30d`. Anything else, including `range[]=7d`,
+returns `422`.
+
+**Package restrictions.** Unchanged from the dashboard. A Standard organization gets
+`403 "The wellbeing report requires a Premium or Custom package."` and
+`403 "The baseline report requires a Premium or Custom package."`.
+
+**Not available on mobile.** Export, baseline creation and baseline locking exist only on the
+dashboard API. A `POST` to a mobile report path returns `405`, and no export or lock path exists.
+
+**Rate limit.** `throttle:organization-reports`: 30 requests per minute per signed-in user, shared
+by all six endpoints. The 31st request in a minute returns `429` with `Retry-After`, the
+`X-RateLimit-*` headers and `{"message": "Too Many Attempts."}`. Other users are not affected
+(tested). The limit is defined in `OrganizationServiceProvider::registerRateLimiters()`.
+
+**Errors.**
+
+| Status | Message | When |
+|---|---|---|
+| `401` | `Unauthenticated.` | Missing, invalid or dashboard token. |
+| `403` | `An active organization membership is required.` | No usable active organization, including a suspended membership, a suspended organization and an ended contract. |
+| `403` | `You do not have permission to view this organization's reports.` | Role without `reports.view`. |
+| `403` | `The wellbeing report requires a Premium or Custom package.` / `The baseline report requires a Premium or Custom package.` | Standard package. |
+| `422` | `Invalid data provided.` with `errors.range` | Invalid range. |
+| `429` | `Too Many Attempts.` | Rate limit. |
+
+**Hub flag `can_view_reports`.** `GET /api/v1/organization/hub` now returns a boolean
+`data.can_view_reports` so the app can decide whether to show a Reports entry. It uses the same
+`viewReports` policy and reveals no role. It is `false` when the user has no active organization,
+when the organization is suspended, and for plain members. It is only a UI hint; the report
+endpoints enforce access themselves.
+
 | Middleware | `organization.auth`, `organization.dashboard`, `organization.tenant` (full), `scopeBindings()` |
 | Permission | `members.view` — Owner, Admin, Pivot Super Admin, Pivot Support. **An Analyst is refused.** |
 | Package | none |
