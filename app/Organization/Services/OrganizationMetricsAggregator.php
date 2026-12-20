@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
  */
 class OrganizationMetricsAggregator
 {
-    private const EMOTION_SCORES = [
+    public const EMOTION_SCORES = [
         'excited' => 5.0,
         'happy' => 4.8,
         'energised' => 4.8,
@@ -54,6 +54,11 @@ class OrganizationMetricsAggregator
             ->where('status', OrganizationStatus::ACTIVE->value)
             ->chunkById(100, function ($organizations) use ($day, $dayEnd, &$count) {
                 foreach ($organizations as $organization) {
+                    // Demo report organizations hold seeded aggregates; they are never rebuilt.
+                    if ($organization->isDemoSeed()) {
+                        continue;
+                    }
+
                     $this->aggregateOrganizationForDate($organization, $day, $dayEnd);
                     $count++;
                 }
@@ -94,6 +99,18 @@ class OrganizationMetricsAggregator
     {
         $start = $dayStart->copy()->utc()->startOfDay();
         $end = ($dayEnd ?? $start->copy()->endOfDay())->copy()->utc();
+
+        // Demo report organizations (organization:reports:seed-demo) hold hand-built aggregates with no raw
+        // logs behind them, so rebuilding would wipe them. Every aggregation path reaches this method (the
+        // nightly job today, and the backfill command and raw-log date sealer once they are released), so
+        // the guard lives here. It writes nothing and returns the stored row, or an unsaved empty one when
+        // the date has none.
+        if ($organization->isDemoSeed()) {
+            return OrganizationDailyMetric::query()->firstOrNew([
+                'organization_id' => $organization->id,
+                'metric_date' => $start->toDateString(),
+            ]);
+        }
 
         $memberIds = DB::table('organization_memberships')
             ->where('organization_id', $organization->id)

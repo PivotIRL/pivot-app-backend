@@ -1629,3 +1629,44 @@ disagree. Nothing in the sections above was invented to fill these gaps.
 | **U9** | **Empty `suppression_reasons` serialises as `[]`.** This is a PHP artefact, not a deliberate contract. If the frontend needs a stable object type, the service must cast it; it has not been changed here. |
 | **U10** | **`features.mood_trends`.** Hard-coded `false` with no code path that can ever set it `true`. Its intended meaning is unknown; it may be a leftover. |
 | **U11** | ~~**The exact `404` body for another user's log record.**~~ **Resolved.** Confirmed against a live response: `404` `{"message": "Requested endpoint was not found."}`. Laravel's handler calls `prepareException()` — which rewrites `ModelNotFoundException` into `NotFoundHttpException` — *before* `renderViaCallbacks()`, so the `ModelNotFoundException` callback in `bootstrap/app.php` is unreachable and the generic body is returned. Organization controllers are unaffected: `OrganizationApiExceptionRenderer` registers on `NotFoundHttpException` and reads `getPrevious()`. |
+
+---
+
+## Demo report data (Staging and local testing only)
+
+Two dedicated demo organizations let you try every report range and the k-anonymity rules without real members.
+
+| Organization | Slug | Members | Package | Shows |
+|---|---|---|---|---|
+| Large | `demo-reports-large` | 42 (24 on day one, the rest join over time) | Premium | Every metric visible: each of the 20 metric keys has at least 21 distinct members every day |
+| Small | `demo-reports-small` | 12 | Premium | Every behavioral and population value suppressed with a `Fewer than 20 ...` reason |
+
+Both hold 365 complete UTC days ending yesterday, daily rows, participant fingerprints (written with `OrganizationReportParticipant`, so `APP_KEY` is never read or printed), weekly rows, and a locked baseline. The large organization also has 3 pending invitations.
+
+Three test accounts (`demo-owner@`, `demo-admin@`, `demo-analyst@` `demo-reports.invalid`) hold `ORG_OWNER`, `ORG_ADMIN` and `ORG_ANALYST` in both organizations and each has an Organization Dashboard account. Their passwords are generated on every run and printed once.
+
+Aggregation never rebuilds a demo organization: `reporting_config.demo_seed = true` makes `OrganizationMetricsAggregator::writeForDate()` return the stored row without writing, so every aggregation path leaves it alone: the nightly job today, and the backfill command and the raw-log date sealer once they are released.
+
+### Commands
+
+```
+php artisan organization:reports:seed-demo [--days=365] [--reseed]                      # dry run: prints the target and counts, writes nothing
+php artisan organization:reports:seed-demo --execute --confirm-database=<name> [--staging-confirmed] [--reseed] [--days=365]
+php artisan organization:reports:cleanup-demo                                           # dry run
+php artisan organization:reports:cleanup-demo --execute --confirm-database=<name> [--staging-confirmed]
+```
+
+Writing needs all of these on the server that runs the command; any one missing refuses the write:
+
+- `ORGANIZATION_DEMO_SEED_ENABLED=true` (off by default; set it for the run only).
+- `ORGANIZATION_DEMO_SEED_ALLOWED_TARGETS=<host>:<port>/<database>` (comma-separated, exact match, no wildcard, empty by default). Put only the Staging database here, on the Staging server. A server whose connection is not on the list, Production included, cannot write, and `--staging-confirmed` does not bypass it. A connection that uses a URL or separate read/write hosts is refused because its target cannot be verified.
+- `--confirm-database` equal to the database shown in the target summary.
+- `--staging-confirmed` as well when `APP_ENV` is `production` (a Staging server may use that value).
+
+The dry run prints the exact `target=` value to copy into the allowlist.
+
+Cleanup deletes only the two demo slugs when both carry the marker, the demo users recorded in the marker (each with an `@demo-reports.invalid` email and no membership or role outside the demo organizations), and their rows. It refuses, and deletes nothing, if a demo organization holds a member or role holder the seed did not create, or an invitation to an address outside `@demo-reports.invalid`.
+
+### Verifying
+
+Seeding runs the consistency checks itself (date coverage, `report_version` match, per-key distinct counts against the daily columns, weekly rows, the 20-member rule) and exits non-zero if any fails. Then call, as each of the three accounts, `GET /api/v1/organizations/{id}/reports/{summary|engagement|productivity|challenges|wellbeing|baseline}?range=7d|30d|90d|12m`. The large organization returns data; the small one returns `null` values with `suppression_reasons`.

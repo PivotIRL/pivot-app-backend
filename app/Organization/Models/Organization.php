@@ -49,6 +49,17 @@ class Organization extends Model
         ];
     }
 
+    /**
+     * Marker kept in reporting_config by the demo report commands (organization:reports:seed-demo).
+     * A demo organization holds hand-built report aggregates, so no aggregation path may rebuild them.
+     */
+    public const DEMO_SEED_KEY = 'demo_seed';
+
+    public function isDemoSeed(): bool
+    {
+        return ($this->reporting_config[self::DEMO_SEED_KEY] ?? false) === true;
+    }
+
     protected static function newFactory(): OrganizationFactory
     {
         return OrganizationFactory::new();

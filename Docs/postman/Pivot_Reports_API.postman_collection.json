@@ -1826,6 +1826,105 @@
           ]
         },
         {
+          "name": "POST /streak-log",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{mobileToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_streak\": 5,\n  \"last_completed_date\": \"2026-12-19\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/streak-log",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "streak-log"
+              ]
+            },
+            "description": "Sanctum (mobile token). Body: current_streak (required, integer, 0 or more) and last_completed_date (required, a valid date). There is no upper limit on either value yet.\n\nCurrent behaviour: streak_logs holds one row per user. Each upload replaces current_streak and last_completed_date with the uploaded values (whatever the date) and sets longest_streak to the largest value ever uploaded. Only the current state is stored; past days cannot be rebuilt from it. A repeated upload with the same body is harmless. A missing or invalid field returns 422 and writes nothing. Without a token the response is 401."
+          },
+          "response": [
+            {
+              "name": "200",
+              "originalRequest": [],
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"message\": \"Streak log recorded successfully.\",\n    \"data\": {\n        \"id\": 1,\n        \"user_id\": 8,\n        \"current_streak\": 5,\n        \"longest_streak\": 11,\n        \"last_completed_date\": \"2026-12-19\",\n        \"created_at\": \"2026-12-12T13:17:57.000000Z\",\n        \"updated_at\": \"2026-12-20T08:02:11.000000Z\"\n    }\n}"
+            },
+            {
+              "name": "422 - validation",
+              "originalRequest": [],
+              "status": "Unprocessable Content",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"message\": \"The current streak field is required. (and 1 more error)\",\n    \"errors\": {\n        \"current_streak\": [\n            \"The current streak field is required.\"\n        ],\n        \"last_completed_date\": [\n            \"The last completed date field must be a valid date.\"\n        ]\n    }\n}"
+            },
+            {
+              "name": "401 - no token",
+              "originalRequest": [],
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"message\": \"Unauthenticated.\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "GET /app-usage-log/daily-stats",
           "request": {
             "method": "GET",

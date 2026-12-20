@@ -94,6 +94,20 @@ return [
         'android_store_url' => $playStoreUrl,
     ],
 
+    // Demo report data (organization:reports:seed-demo / cleanup-demo). Both settings are empty on every server
+    // by default, and the commands refuse to write unless both are set on the server they run on.
+    'demo_reports' => [
+        // Must be true for the run only.
+        'enabled' => (bool) env('ORGANIZATION_DEMO_SEED_ENABLED', false),
+        // Exact "host:port/database" targets the commands may write to, comma-separated in the env value.
+        // There is no wildcard and no default: an empty list refuses every write. Put only the Staging
+        // database here, on the Staging server.
+        'allowed_targets' => array_values(array_filter(array_map(
+            fn (string $target) => strtolower(trim($target)),
+            explode(',', (string) env('ORGANIZATION_DEMO_SEED_ALLOWED_TARGETS', '')),
+        ))),
+    ],
+
     'admin_dashboard' => [
         // Admin Dashboard admins allowed to manage organizations (comma-separated emails).
         // The admins table has no roles, so access is denied to every admin unless listed here.
