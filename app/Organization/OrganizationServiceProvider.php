@@ -176,6 +176,11 @@ class OrganizationServiceProvider extends ServiceProvider
         RateLimiter::for('organization-invitation-preview', fn (Request $request) => [
             Limit::perMinute(30)->by($request->ip()),
         ]);
+
+        // Mobile report reads: a modest per-user limit shared by all six report endpoints.
+        RateLimiter::for('organization-reports', fn (Request $request) => [
+            Limit::perMinute(30)->by('organization-reports:'.(string) ($request->user()?->getAuthIdentifier() ?? $request->ip())),
+        ]);
     }
 
     private function registerRoutes(): void

@@ -123,7 +123,7 @@ Some endpoints use a dotted key to point at one slice of a series, for example
 | Endpoint group | Guard | Header |
 |---|---|---|
 | `/organizations/{organization}/reports/*`, `/organizations/{organization}/members/{membership}` | `organization-dashboard` (Sanctum token with the `organization-dashboard` ability) | `Authorization: Bearer <dashboardToken>` |
-| `/user/usage-report` and every personal log endpoint | `sanctum` (mobile token) | `Authorization: Bearer <mobileToken>` |
+| `/organization/reports/*` (mobile, section 5.9), `/user/usage-report` and every personal log endpoint | `sanctum` (mobile token) | `Authorization: Bearer <mobileToken>` |
 | `/leaderboard`, `/leaderboard/emotion` | none (public) | — |
 
 The two token types are not interchangeable. A mobile token on a dashboard route, or the
@@ -198,6 +198,7 @@ Two consequences worth stating plainly:
 | `403` | Policy refusal, tenant refusal, package refusal, cross-organization input, suspended or expired organization, disabled dashboard account. |
 | `404` | Unknown or unrelated organization; a `{membership}` or `{baseline}` outside this organization; an ID that fails the `[0-9]{1,19}` constraint; another user's log record. |
 | `422` | Validation failure (`range`, baseline body, `user_id` prohibited). Message is `"Invalid data provided."` with an `errors` map. |
+| `429` | Mobile organization reports only: more than 30 requests per minute for one user. `{"message": "Too Many Attempts."}` with `Retry-After`. |
 | `500` | Unhandled error. The personal log endpoints catch exceptions and return `{"success": false, "message": "…", "error": "…"}`. |
 
 ---
@@ -1094,6 +1095,75 @@ The safe single-member view for the Organization Portal (specification part 2A, 
 | Item | Value |
 |---|---|
 | Guard | `organization-dashboard` |
+### 5.9 Mobile organization reports (`/api/v1/organization/reports/*`)
+
+Read-only mobile access to the same reports, for Owner, Admin and Analyst users. The behaviour
+below is covered by `tests/Feature/Organization/MobileOrganizationReportsTest.php` (21 tests,
+scratch database).
+
+| Method | Path | Mirrors dashboard route | Package |
+|---|---|---|---|
+| `GET` | `/api/v1/organization/reports/summary` | `reports/summary` | any |
+| `GET` | `/api/v1/organization/reports/engagement` | `reports/engagement` | any |
+| `GET` | `/api/v1/organization/reports/productivity` | `reports/productivity` | any |
+| `GET` | `/api/v1/organization/reports/challenges` | `reports/challenges` | any |
+| `GET` | `/api/v1/organization/reports/wellbeing` | `reports/wellbeing` | Premium / Custom |
+| `GET` | `/api/v1/organization/reports/baseline` | `reports/baseline` | Premium / Custom |
+
+**Authentication.** `sanctum` guard with the mobile token (`Authorization: Bearer <mobileToken>`),
+the same as the other `/organization/*` mobile routes. A dashboard token, a missing token or an
+invalid token returns `401`.
+
+**Which organization.** The client sends no organization ID. The server uses the authenticated
+user's own active organization (`ActiveOrganizationResolver`, shared with `GET /organization/hub`
+and the Team Focus mobile routes): an `active` membership that has not expired, in an organization
+that is not deleted, is `active` and whose contract has not ended. `organization_id` or
+`organization` in the query string is ignored (tested).
+
+**Authorization.** The existing `viewReports` policy (`reports.view`: Owner, Admin, Analyst). Plain
+members get `403`. A role without an active membership gets `403`. Pivot staff have no special
+mobile access. A staff user without an active membership gets `403` (tested). A staff user who
+also holds an active membership would get a response for that one organization only; that is
+behaviour **by code reading** and has **not been directly tested**.
+
+**Payloads.** Identical to the dashboard reports (sections 5.1 to 5.6). The tests compare the mobile
+JSON with the dashboard JSON for all six sections and all four ranges and require them to be
+equal. Suppression (minimum group size 20), `suppression_reasons` and the aggregate-only rule are
+unchanged. The tests also scan every response for identity keys (`user_id`, `email`, `name`,
+`member_fingerprint`, and so on) and member emails and names.
+
+**Range.** `7d`, `30d`, `90d`, `12m`. Default `30d`. Anything else, including `range[]=7d`,
+returns `422`.
+
+**Package restrictions.** Unchanged from the dashboard. A Standard organization gets
+`403 "The wellbeing report requires a Premium or Custom package."` and
+`403 "The baseline report requires a Premium or Custom package."`.
+
+**Not available on mobile.** Export, baseline creation and baseline locking exist only on the
+dashboard API. A `POST` to a mobile report path returns `405`, and no export or lock path exists.
+
+**Rate limit.** `throttle:organization-reports`: 30 requests per minute per signed-in user, shared
+by all six endpoints. The 31st request in a minute returns `429` with `Retry-After`, the
+`X-RateLimit-*` headers and `{"message": "Too Many Attempts."}`. Other users are not affected
+(tested). The limit is defined in `OrganizationServiceProvider::registerRateLimiters()`.
+
+**Errors.**
+
+| Status | Message | When |
+|---|---|---|
+| `401` | `Unauthenticated.` | Missing, invalid or dashboard token. |
+| `403` | `An active organization membership is required.` | No usable active organization, including a suspended membership, a suspended organization and an ended contract. |
+| `403` | `You do not have permission to view this organization's reports.` | Role without `reports.view`. |
+| `403` | `The wellbeing report requires a Premium or Custom package.` / `The baseline report requires a Premium or Custom package.` | Standard package. |
+| `422` | `Invalid data provided.` with `errors.range` | Invalid range. |
+| `429` | `Too Many Attempts.` | Rate limit. |
+
+**Hub flag `can_view_reports`.** `GET /api/v1/organization/hub` now returns a boolean
+`data.can_view_reports` so the app can decide whether to show a Reports entry. It uses the same
+`viewReports` policy and reveals no role. It is `false` when the user has no active organization,
+when the organization is suspended, and for plain members. It is only a UI hint; the report
+endpoints enforce access themselves.
+
 | Middleware | `organization.auth`, `organization.dashboard`, `organization.tenant` (full), `scopeBindings()` |
 | Permission | `members.view` — Owner, Admin, Pivot Super Admin, Pivot Support. **An Analyst is refused.** |
 | Package | none |
@@ -1559,3 +1629,44 @@ disagree. Nothing in the sections above was invented to fill these gaps.
 | **U9** | **Empty `suppression_reasons` serialises as `[]`.** This is a PHP artefact, not a deliberate contract. If the frontend needs a stable object type, the service must cast it; it has not been changed here. |
 | **U10** | **`features.mood_trends`.** Hard-coded `false` with no code path that can ever set it `true`. Its intended meaning is unknown; it may be a leftover. |
 | **U11** | ~~**The exact `404` body for another user's log record.**~~ **Resolved.** Confirmed against a live response: `404` `{"message": "Requested endpoint was not found."}`. Laravel's handler calls `prepareException()` — which rewrites `ModelNotFoundException` into `NotFoundHttpException` — *before* `renderViaCallbacks()`, so the `ModelNotFoundException` callback in `bootstrap/app.php` is unreachable and the generic body is returned. Organization controllers are unaffected: `OrganizationApiExceptionRenderer` registers on `NotFoundHttpException` and reads `getPrevious()`. |
+
+---
+
+## Demo report data (Staging and local testing only)
+
+Two dedicated demo organizations let you try every report range and the k-anonymity rules without real members.
+
+| Organization | Slug | Members | Package | Shows |
+|---|---|---|---|---|
+| Large | `demo-reports-large` | 42 (24 on day one, the rest join over time) | Premium | Every metric visible: each of the 20 metric keys has at least 21 distinct members every day |
+| Small | `demo-reports-small` | 12 | Premium | Every behavioral and population value suppressed with a `Fewer than 20 ...` reason |
+
+Both hold 365 complete UTC days ending yesterday, daily rows, participant fingerprints (written with `OrganizationReportParticipant`, so `APP_KEY` is never read or printed), weekly rows, and a locked baseline. The large organization also has 3 pending invitations.
+
+Three test accounts (`demo-owner@`, `demo-admin@`, `demo-analyst@` `demo-reports.invalid`) hold `ORG_OWNER`, `ORG_ADMIN` and `ORG_ANALYST` in both organizations and each has an Organization Dashboard account. Their passwords are generated on every run and printed once.
+
+Aggregation never rebuilds a demo organization: `reporting_config.demo_seed = true` makes `OrganizationMetricsAggregator::writeForDate()` return the stored row without writing, so every aggregation path leaves it alone: the nightly job today, and the backfill command and the raw-log date sealer once they are released.
+
+### Commands
+
+```
+php artisan organization:reports:seed-demo [--days=365] [--reseed]                      # dry run: prints the target and counts, writes nothing
+php artisan organization:reports:seed-demo --execute --confirm-database=<name> [--staging-confirmed] [--reseed] [--days=365]
+php artisan organization:reports:cleanup-demo                                           # dry run
+php artisan organization:reports:cleanup-demo --execute --confirm-database=<name> [--staging-confirmed]
+```
+
+Writing needs all of these on the server that runs the command; any one missing refuses the write:
+
+- `ORGANIZATION_DEMO_SEED_ENABLED=true` (off by default; set it for the run only).
+- `ORGANIZATION_DEMO_SEED_ALLOWED_TARGETS=<host>:<port>/<database>` (comma-separated, exact match, no wildcard, empty by default). Put only the Staging database here, on the Staging server. A server whose connection is not on the list, Production included, cannot write, and `--staging-confirmed` does not bypass it. A connection that uses a URL or separate read/write hosts is refused because its target cannot be verified.
+- `--confirm-database` equal to the database shown in the target summary.
+- `--staging-confirmed` as well when `APP_ENV` is `production` (a Staging server may use that value).
+
+The dry run prints the exact `target=` value to copy into the allowlist.
+
+Cleanup deletes only the two demo slugs when both carry the marker, the demo users recorded in the marker (each with an `@demo-reports.invalid` email and no membership or role outside the demo organizations), and their rows. It refuses, and deletes nothing, if a demo organization holds a member or role holder the seed did not create, or an invitation to an address outside `@demo-reports.invalid`.
+
+### Verifying
+
+Seeding runs the consistency checks itself (date coverage, `report_version` match, per-key distinct counts against the daily columns, weekly rows, the 20-member rule) and exits non-zero if any fails. Then call, as each of the three accounts, `GET /api/v1/organizations/{id}/reports/{summary|engagement|productivity|challenges|wellbeing|baseline}?range=7d|30d|90d|12m`. The large organization returns data; the small one returns `null` values with `suppression_reasons`.

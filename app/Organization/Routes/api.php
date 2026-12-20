@@ -2,6 +2,7 @@
 
 use App\Organization\Http\Controllers\CorporateAccessController;
 use App\Organization\Http\Controllers\CorporateJoinController;
+use App\Organization\Http\Controllers\MobileOrganizationReportController;
 use App\Organization\Http\Controllers\MobileOrganizationTeamFocusController;
 use App\Organization\Http\Controllers\OrganizationAuditLogController;
 use App\Organization\Http\Controllers\OrganizationControlController;
@@ -276,6 +277,16 @@ Route::middleware(['organization.auth:sanctum', 'organization.user'])
         Route::post('focus-sessions/{focusSession}/cancel', [MobileOrganizationTeamFocusController::class, 'cancelSession'])
             ->where('focusSession', $id)
             ->name('focus-sessions.cancel');
+
+        // Mobile Organization Reports: read-only, organization taken from the user's active membership.
+        Route::prefix('reports')->name('reports.')->middleware('throttle:organization-reports')->group(function () {
+            Route::get('summary', [MobileOrganizationReportController::class, 'summary'])->name('summary');
+            Route::get('engagement', [MobileOrganizationReportController::class, 'engagement'])->name('engagement');
+            Route::get('productivity', [MobileOrganizationReportController::class, 'productivity'])->name('productivity');
+            Route::get('challenges', [MobileOrganizationReportController::class, 'challenges'])->name('challenges');
+            Route::get('wellbeing', [MobileOrganizationReportController::class, 'wellbeing'])->name('wellbeing');
+            Route::get('baseline', [MobileOrganizationReportController::class, 'baseline'])->name('baseline');
+        });
     });
 
 // Public: the invited person may not have an account yet.

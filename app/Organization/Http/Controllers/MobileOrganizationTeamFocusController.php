@@ -4,9 +4,7 @@ namespace App\Organization\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ActivityResource;
-use App\Organization\Enums\MembershipStatus;
 use App\Organization\Enums\OrganizationPermission;
-use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Http\Requests\CancelTeamFocusSessionRequest;
 use App\Organization\Http\Requests\CreateTeamFocusSessionRequest;
 use App\Organization\Http\Requests\ReassignUrgentContactRequest;
@@ -14,9 +12,9 @@ use App\Organization\Http\Requests\UpdateTeamFocusParticipantRequest;
 use App\Organization\Http\Resources\OrganizationTeamFocusSessionResource;
 use App\Organization\Http\Resources\OrganizationTeamResource;
 use App\Organization\Models\Organization;
-use App\Organization\Models\OrganizationMembership;
 use App\Organization\Models\OrganizationTeam;
 use App\Organization\Models\OrganizationTeamFocusSession;
+use App\Organization\Services\ActiveOrganizationResolver;
 use App\Organization\Services\OrganizationAccessService;
 use App\Organization\Services\OrganizationTeamFocusService;
 use App\Organization\Services\OrganizationTeamService;
@@ -36,6 +34,7 @@ class MobileOrganizationTeamFocusController extends Controller
         protected OrganizationTeamService $teams,
         protected OrganizationTeamFocusService $focusSessions,
         protected OrganizationAccessService $access,
+        protected ActiveOrganizationResolver $activeOrganizations,
     ) {}
 
     public function teams(Request $request): JsonResponse
@@ -286,7 +285,7 @@ class MobileOrganizationTeamFocusController extends Controller
 
     private function requireActiveOrganization(Request $request): Organization
     {
-        $organization = $this->activeOrganizationFor((int) $request->user()->id);
+        $organization = $this->activeOrganizations->forUser((int) $request->user()->id);
         if (! $organization) {
             throw new AccessDeniedHttpException('An active organization membership is required.');
         }
@@ -306,27 +305,5 @@ class MobileOrganizationTeamFocusController extends Controller
         if ((int) $session->organization_id !== (int) $organization->id) {
             throw new NotFoundHttpException('Team Focus Session not found.');
         }
-    }
-
-    private function activeOrganizationFor(int $userId): ?Organization
-    {
-        $now = now();
-        $membership = OrganizationMembership::query()
-            ->with('organization')
-            ->where('user_id', $userId)
-            ->where('status', MembershipStatus::ACTIVE->value)
-            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now))
-            ->latest('activated_at')
-            ->first();
-
-        $org = $membership?->organization;
-        if (! $org || $org->trashed() || $org->status !== OrganizationStatus::ACTIVE) {
-            return null;
-        }
-        if ($org->contract_end_at && $org->contract_end_at->lessThanOrEqualTo($now)) {
-            return null;
-        }
-
-        return $org;
     }
 }
