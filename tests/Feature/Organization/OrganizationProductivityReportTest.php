@@ -178,7 +178,7 @@ class OrganizationProductivityReportTest extends TestCase
 
         $this->actingAsDashboard($member);
         $this->getJson("/api/v1/organizations/{$organization->id}/reports/productivity")
-            ->assertForbidden();
+            ->assertOk();
     }
 
     public function test_standard_and_premium_both_receive_the_productivity_report(): void

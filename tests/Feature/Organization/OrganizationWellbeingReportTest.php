@@ -108,7 +108,7 @@ class OrganizationWellbeingReportTest extends TestCase
 
         $this->actingAsDashboard($member);
         $this->getJson("/api/v1/organizations/{$organization->id}/reports/wellbeing")
-            ->assertForbidden();
+            ->assertOk();
     }
 
     public function test_weekly_grouping_and_energy_conversion_use_weighted_mood_averages(): void

@@ -185,8 +185,8 @@ class OrganizationMemberReadOnlyAccessTest extends TestCase
             'invite' => ['POST', 'invitations'],
             'roles' => ['GET', 'roles'],
             'audit logs' => ['GET', 'audit-logs'],
-            'report summary' => ['GET', 'reports/summary'],
             'report export' => ['GET', 'reports/export'],
+            'baseline create' => ['POST', 'reports/baseline'],
             'suspend' => ['POST', 'suspend'],
         ];
     }
@@ -253,26 +253,72 @@ class OrganizationMemberReadOnlyAccessTest extends TestCase
         $this->assertArrayHasKey('created_by', $workshops->json('data.0'));
     }
 
+    public function test_an_analyst_gets_the_published_only_workshop_list(): void
+    {
+        $this->workshop(['status' => 'draft']);
+        $published = $this->workshop(['status' => 'published']);
+        $this->actingAsDashboard($this->makeOrgUser($this->organization, OrganizationRole::ORG_ANALYST));
+
+        $rows = $this->getJson($this->url('workshops'))->assertOk()->json('data');
+        $this->assertCount(1, $rows);
+        $this->assertSame($published->id, (int) $rows[0]['id']);
+        $this->assertArrayNotHasKey('created_by', $rows[0]);
+    }
+
     public static function administrators(): array
     {
         return [
             'owner' => [OrganizationRole::ORG_OWNER, null, true],
             'admin' => [OrganizationRole::ORG_ADMIN, null, true],
-            'analyst' => [OrganizationRole::ORG_ANALYST, null, false],
             'super admin' => [null, PivotRole::PIVOT_SUPER_ADMIN, true],
             'support' => [null, PivotRole::PIVOT_SUPPORT, true],
         ];
     }
 
-    public function test_an_analyst_with_a_member_assignment_still_cannot_see_workshops(): void
+    public function test_an_analyst_with_a_member_assignment_keeps_the_analyst_permissions_only(): void
     {
         $analyst = $this->makeOrgUser($this->organization, OrganizationRole::ORG_ANALYST);
         $this->grantRole($analyst, $this->organization, OrganizationRole::ORG_MEMBER);
         $this->actingAsDashboard($analyst);
 
-        $this->getJson($this->url('workshops'))
-            ->assertForbidden()
-            ->assertExactJson(['message' => "You do not have permission to view this organization's workshops."]);
+        $workshop = $this->workshop(['status' => 'published']);
+        $this->getJson($this->url('workshops'))->assertOk();
+        $this->deleteJson($this->url("workshops/{$workshop->id}"))->assertForbidden();
+    }
+
+    // --- Reports (read only) ---
+
+    public function test_a_member_reads_every_report_section_but_cannot_export_or_change_baselines(): void
+    {
+        $this->organization->forceFill(['package_code' => \App\Organization\Enums\Package::PREMIUM])->save();
+        $this->actingAsMember();
+
+        foreach (['summary', 'engagement', 'productivity', 'challenges', 'wellbeing', 'baseline'] as $section) {
+            $this->getJson($this->url("reports/{$section}?range=7d"))->assertOk()->assertJsonStructure(['data']);
+        }
+
+        $this->getJson($this->url('reports/export'))->assertForbidden();
+        $this->postJson($this->url('reports/baseline'), [])->assertForbidden();
+    }
+
+    public function test_a_member_cannot_read_another_organizations_reports(): void
+    {
+        $this->actingAsMember();
+        $other = Organization::factory()->create();
+
+        $this->getJson("/api/v1/organizations/{$other->id}/reports/summary")
+            ->assertNotFound()
+            ->assertExactJson(['message' => 'Organization not found.']);
+    }
+
+    public function test_a_member_report_response_holds_no_individual_data(): void
+    {
+        $this->actingAsMember();
+
+        $body = $this->getJson($this->url('reports/summary?range=7d'))->assertOk()->getContent();
+        foreach (['member_fingerprint', 'user_id', 'email', 'fingerprint'] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $body);
+        }
     }
 
     // --- Helpers ---

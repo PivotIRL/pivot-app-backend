@@ -441,7 +441,7 @@ class OrganizationBaselineReportTest extends TestCase
 
         $this->actingAsDashboard($member);
         $this->getJson("/api/v1/organizations/{$organization->id}/reports/baseline")
-            ->assertForbidden();
+            ->assertOk();
     }
 
     public function test_invalid_range_is_rejected(): void

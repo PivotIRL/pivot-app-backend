@@ -2,6 +2,7 @@
 
 use App\Organization\Http\Controllers\CorporateAccessController;
 use App\Organization\Http\Controllers\CorporateJoinController;
+use App\Organization\Http\Controllers\MobileOrganizationReportController;
 use App\Organization\Http\Controllers\MobileOrganizationTeamFocusController;
 use App\Organization\Http\Controllers\OrganizationAuditLogController;
 use App\Organization\Http\Controllers\OrganizationControlController;
@@ -102,6 +103,15 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::get('workshops', [OrganizationWorkshopController::class, 'index'])->name('workshops.index');
             Route::get('workshops/{workshop}', [OrganizationWorkshopController::class, 'show'])->name('workshops.show');
 
+            // Privacy-safe Aggregate Reports (B8), read only. viewReports decides; every value is already
+            // an aggregate that is suppressed below 20 members.
+            Route::get('reports/summary', [OrganizationReportController::class, 'summary'])->name('reports.summary');
+            Route::get('reports/engagement', [OrganizationReportController::class, 'engagement'])->name('reports.engagement');
+            Route::get('reports/productivity', [OrganizationReportController::class, 'productivity'])->name('reports.productivity');
+            Route::get('reports/challenges', [OrganizationReportController::class, 'challenges'])->name('reports.challenges');
+            Route::get('reports/wellbeing', [OrganizationReportController::class, 'wellbeing'])->name('reports.wellbeing');
+            Route::get('reports/baseline', [OrganizationReportController::class, 'baseline'])->name('reports.baseline');
+
             // Organization notices (not Global Announcements).
             Route::get('notices', [OrganizationNoticeController::class, 'index'])->name('notices.index');
             Route::get('notices/{notice}', [OrganizationNoticeController::class, 'show'])->name('notices.show');
@@ -189,12 +199,8 @@ Route::middleware(['organization.auth:organization-dashboard', 'organization.das
             Route::delete('teams/{team}/members/{userId}', [OrganizationTeamController::class, 'removeMember'])->name('teams.members.destroy');
 
             // Privacy-safe Aggregate Reports (B8)
-            Route::get('reports/summary', [OrganizationReportController::class, 'summary'])->name('reports.summary');
-            Route::get('reports/engagement', [OrganizationReportController::class, 'engagement'])->name('reports.engagement');
-            Route::get('reports/productivity', [OrganizationReportController::class, 'productivity'])->name('reports.productivity');
-            Route::get('reports/challenges', [OrganizationReportController::class, 'challenges'])->name('reports.challenges');
-            Route::get('reports/wellbeing', [OrganizationReportController::class, 'wellbeing'])->name('reports.wellbeing');
-            Route::get('reports/baseline', [OrganizationReportController::class, 'baseline'])->name('reports.baseline');
+            // The six read-only report routes are in the member group above. Export and the baseline writes
+            // stay administrative.
             Route::get('reports/export', [OrganizationReportController::class, 'exportCsv'])->name('reports.export');
             Route::post('reports/baseline', [OrganizationReportController::class, 'storeBaseline'])->name('reports.baseline.store');
             Route::post('reports/baseline/{baseline}/lock', [OrganizationReportController::class, 'lockBaseline'])->name('reports.baseline.lock');
@@ -276,6 +282,16 @@ Route::middleware(['organization.auth:sanctum', 'organization.user'])
         Route::post('focus-sessions/{focusSession}/cancel', [MobileOrganizationTeamFocusController::class, 'cancelSession'])
             ->where('focusSession', $id)
             ->name('focus-sessions.cancel');
+
+        // Mobile Organization Reports: read-only, organization taken from the user's active membership.
+        Route::prefix('reports')->name('reports.')->middleware('throttle:organization-reports')->group(function () {
+            Route::get('summary', [MobileOrganizationReportController::class, 'summary'])->name('summary');
+            Route::get('engagement', [MobileOrganizationReportController::class, 'engagement'])->name('engagement');
+            Route::get('productivity', [MobileOrganizationReportController::class, 'productivity'])->name('productivity');
+            Route::get('challenges', [MobileOrganizationReportController::class, 'challenges'])->name('challenges');
+            Route::get('wellbeing', [MobileOrganizationReportController::class, 'wellbeing'])->name('wellbeing');
+            Route::get('baseline', [MobileOrganizationReportController::class, 'baseline'])->name('baseline');
+        });
     });
 
 // Public: the invited person may not have an account yet.

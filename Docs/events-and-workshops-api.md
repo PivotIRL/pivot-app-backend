@@ -299,7 +299,7 @@ Who can do what. Events are read with `organization.view` or `events.view` and c
 | Pivot Support | yes | no | yes | no |
 | Organization Owner | yes | yes | yes | yes |
 | Organization Admin | yes | yes | yes | yes |
-| Organization Analyst | yes (through `organization.view`) | no | no | no |
+| Organization Analyst | yes (through `organization.view`) | no | published only | no |
 | Organization Member | published only | no | published only | no |
 
 A caller without the permission gets `403`, for example "You do not have permission to manage this organization's events." The same applies to workshops. See [Order of checks](#order-of-checks): a caller without the permission who also sends invalid data gets `422`, not `403`.
@@ -316,7 +316,7 @@ A member is a user with an **active** membership who holds no Owner, Admin or An
 - **Routes.** Members may call only `GET …/events`, `GET …/events/{event}`, `GET …/workshops` and `GET …/workshops/{workshop}`, plus the two notice `GET` routes. These routes use the tenant check in `member` mode (`organization.tenant:member`). Every other organization route, including every create, edit, delete and image route, keeps the normal tenant check, so a member gets `403` "You do not have access to this organization." before any policy or validation runs.
 - **What members see.** No drafts. For events, also nothing hidden from the member Hub (`is_active` false). `published` and `cancelled` records are listed. `?status=draft` returns an empty list. A hidden record answers `404` "Event not found." or "Workshop not found.", exactly like a missing one.
 - **No creator.** The `created_by` field is left out of every record a member receives.
-- **Everyone else is unchanged.** Owners, Admins, Analysts and Pivot staff see drafts and `created_by` as before. An Analyst who is also an active member keeps exactly the Analyst permissions (events through `organization.view`, no workshops).
+- **Everyone else is unchanged.** Owners, Admins, Analysts and Pivot staff see drafts and `created_by` as before. An Analyst now also reads the workshop list and a workshop, but only **published** ones and without `created_by` (like a member); an Analyst still sees events as before. An Analyst who is also an active member keeps exactly the Analyst permissions.
 - **Signing in.** Members are never sent a password. A member uses forgot-password: `POST /organization/auth/forgot-password` creates their dashboard account (without a password) if they have none, and emails a 6-digit code; `POST /organization/auth/reset-password` with that code sets the first password. Accounts with a dashboard role that are still pending setup keep receiving the setup link.
 - **Losing access.** A suspended, deactivated or expired membership, or a suspended, expired or removed organization, ends dashboard access at the next request (`403` "You do not have access to the Organization Dashboard.").
 
