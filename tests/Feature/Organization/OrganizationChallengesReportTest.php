@@ -242,7 +242,7 @@ class OrganizationChallengesReportTest extends TestCase
 
         $this->actingAsDashboard($member);
         $this->getJson("/api/v1/organizations/{$organization->id}/reports/challenges")
-            ->assertForbidden();
+            ->assertOk();
     }
 
     public function test_standard_and_premium_and_invalid_ranges_follow_shared_rules(): void

@@ -98,6 +98,16 @@ class OrganizationAccessService
     }
 
     /**
+     * Should the workshop list show only published workshops, without creator details? True for anyone
+     * who may read workshops but cannot manage them and is not Pivot staff (a member, an analyst).
+     */
+    public function hasPublishedWorkshopsOnly(User $user, Organization $organization): bool
+    {
+        return ! $user->isPivotStaff()
+            && ! $this->hasPermission($user, OrganizationPermission::WORKSHOPS_MANAGE, $organization);
+    }
+
+    /**
      * Can the user enter this organization's admin scope at all (before any action-level policy check)?
      */
     public function canEnterTenant(User $user, Organization $organization): bool

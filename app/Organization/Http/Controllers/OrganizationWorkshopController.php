@@ -36,7 +36,7 @@ class OrganizationWorkshopController extends Controller
     {
         Gate::authorize('viewWorkshops', $organization);
 
-        $membersView = $this->access->hasMemberAccessOnly($request->user(), $organization);
+        $membersView = $this->access->hasPublishedWorkshopsOnly($request->user(), $organization);
 
         $workshops = $this->workshops->list(
             $organization,
@@ -56,7 +56,7 @@ class OrganizationWorkshopController extends Controller
     {
         Gate::authorize('viewWorkshops', $organization);
 
-        if (! $this->access->hasMemberAccessOnly($request->user(), $organization)) {
+        if (! $this->access->hasPublishedWorkshopsOnly($request->user(), $organization)) {
             return OrganizationWorkshopResource::make($this->workshops->show($workshop));
         }
 

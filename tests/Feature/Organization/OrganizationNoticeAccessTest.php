@@ -183,7 +183,7 @@ class OrganizationNoticeAccessTest extends TestCase
 
         $this->getJson('/api/v1/organization/me')
             ->assertOk()
-            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view']);
+            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view', 'teams.view', 'focus_sessions.view', 'reports.view']);
     }
 
     // --- Everyone else is unchanged ---
@@ -249,7 +249,7 @@ class OrganizationNoticeAccessTest extends TestCase
 
         $this->getJson('/api/v1/organization/me')
             ->assertOk()
-            ->assertJsonPath('organizations.0.permissions', ['organization.view', 'reports.view']);
+            ->assertJsonPath('organizations.0.permissions', ['organization.view', 'workshops.view', 'reports.view']);
         $this->getJson($this->url("notices/{$scheduled->id}"))->assertOk();
         $this->postJson($this->url('notices'), ['title' => 'New', 'body' => 'Body'])
             ->assertForbidden()

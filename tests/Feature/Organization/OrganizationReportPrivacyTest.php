@@ -620,13 +620,13 @@ class OrganizationReportPrivacyTest extends TestCase
             ->assertJsonPath('data.summary.pending_invitations', 1);
     }
 
-    public function test_organization_members_cannot_access_summary_or_export(): void
+    public function test_organization_members_can_read_the_summary_but_not_export(): void
     {
         $organization = $this->makeOrganization();
         $member = $this->makeOrgUser($organization, OrganizationRole::ORG_MEMBER);
         $this->actingAsDashboard($member);
 
-        $this->getJson("/api/v1/organizations/{$organization->id}/reports/summary")->assertForbidden();
+        $this->getJson("/api/v1/organizations/{$organization->id}/reports/summary")->assertOk();
         $this->get("/api/v1/organizations/{$organization->id}/reports/export")->assertForbidden();
     }
 

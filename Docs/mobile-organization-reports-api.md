@@ -161,8 +161,8 @@ membership is refused too (tested).
 - Never build an organization report URL with an ID the user typed or that came from another source.
 - Never cache one user's report responses and show them to another account on the same device. Clear
   report caches on logout and on account switch.
-- Treat the server as the authority on who may see reports. Hiding the Reports screen for members is
-  a courtesy; the server returns `403` regardless.
+- Treat the server as the authority on who may see reports. Hiding the Reports screen is a courtesy;
+  the server returns `403` to anyone without an active membership or with a suspended one.
 
 ---
 
@@ -178,7 +178,7 @@ Report access is the permission `reports.view`, checked by the policy ability `v
 | `ORG_OWNER` | yes | yes | Also holds `organization.reporting_settings.manage` (baseline writes, dashboard only). |
 | `ORG_ADMIN` | yes | yes | |
 | `ORG_ANALYST` | yes | yes | Reports only (`organization.view`, `reports.view`). |
-| `ORG_MEMBER` | **no** | **no** | Permissions: events, workshops, notices, teams and focus sessions, read only. A request gets `403`. |
+| `ORG_MEMBER` | **yes** | **yes** | Read only: events, workshops, notices, teams, focus sessions and reports. Cannot export or change anything. |
 | `PIVOT_SUPER_ADMIN`, `PIVOT_SUPPORT` | yes | yes | Pivot staff roles. See note below. |
 
 Details that matter for the app (all Verified in `OrganizationAccessService`):
@@ -194,10 +194,9 @@ Details that matter for the app (all Verified in `OrganizationAccessService`):
   the mobile routes a suspended or expired organization is rejected earlier by the active-organization
   lookup (section 2.2), so the policy is not reached and the `403` message is
   `An active organization membership is required.`, for staff and everyone else.
-- An `ORG_MEMBER` with an active membership is refused on report routes. On the dashboard the refusal
-  comes from the tenant middleware (`403` `"You do not have access to this organization."`). On the
-  mobile routes it comes from the policy (`403`
-  `"You do not have permission to view this organization's reports."`, **Tested**).
+- An `ORG_MEMBER` with an active membership can read the six report sections on mobile and on the
+  dashboard. A suspended membership gets `403`. The dashboard CSV export stays closed to members
+  (`403`).
 
 **Pivot staff note (decision B6):** the lookup is by membership, so a staff account without an
 active membership gets `403` on mobile (**Tested**). Mobile report access for staff is out of scope;
@@ -209,7 +208,7 @@ directly tested**.
 
 `GET /api/v1/organization/hub` now returns a boolean `data.can_view_reports`. It is computed with the
 same `viewReports` policy the report endpoints use, so it is `true` for Owner, Admin and Analyst,
-and `false` for a plain member, for a user with no active organization and for a suspended
+and for a plain member, and `false` for a user with no active organization and for a suspended
 organization. It reveals **no role names**. Show the Reports entry only when it is `true`. It is a
 UI hint: the report endpoints enforce access themselves and still return `403`.
 
@@ -940,7 +939,7 @@ sentences below are the current messages.
 
 | Message | Meaning |
 |---|---|
-| `You do not have permission to view this organization's reports.` | The user is an active member without an administrative role (ORG_MEMBER), or holds no report permission, or, **on the dashboard only**, the organization is suspended/expired (policy denies; on mobile that case returns the next row's message instead) |
+| `You do not have permission to view this organization's reports.` | The user's membership is not active, or holds no report permission, or, **on the dashboard only**, the organization is suspended/expired (policy denies; on mobile that case returns the next row's message instead) |
 | `The wellbeing report requires a Premium or Custom package.` | Standard organization, Wellbeing |
 | `The baseline report requires a Premium or Custom package.` | Standard organization, Baseline |
 | `An active organization membership is required.` | **Tested** (no membership): the user has no usable active organization. This message is also what the code returns for a suspended organization, a suspended membership and an ended contract, because the lookup finds no organization (decision B7: `403`, no special access). The tests assert the `403` for those cases and the message for the no-membership case. |
@@ -1452,7 +1451,7 @@ device time zone. Clear any in-memory or on-disk report cache on sign-out.
 | CSV export | same, `reports/export` | Dashboard only. Not for mobile. |
 | Baseline write endpoints | same, `POST reports/baseline`, `POST reports/baseline/{baseline}/lock` | Owner or Pivot Super Admin, Premium. Dashboard only. |
 | Report logic, privacy and package gating | `OrganizationReportService`, `OrganizationReportRules`, `OrganizationReportResponse` | k-anonymity 20, ranges `7d|30d|90d|12m`, Premium gates. |
-| Permission `reports.view` and policy `viewReports` | `OrganizationRole`, `OrganizationPolicy` | Owner, Admin, Analyst, and Pivot staff. Not ORG_MEMBER. |
+| Permission `reports.view` and policy `viewReports` | `OrganizationRole`, `OrganizationPolicy` | Owner, Admin, Analyst, ORG_MEMBER (read only), and Pivot staff. |
 | Tenant isolation for dashboard routes | `EnsureOrganizationTenant` | Not applied to mobile routes (no `{organization}`). |
 | Mobile authentication | `POST /api/v1/auth/login` etc.; guard `sanctum` | Mobile token, no expiry. |
 | Mobile organization routes | `app/Organization/Routes/api.php` (mobile group) | `organization.auth:sanctum`, `organization.user`. Hub, teams, focus sessions, join. At `170fb37` the group had **no reports**; this change adds them (section 11.3). |

@@ -125,7 +125,7 @@ class CorporateMeTest extends TestCase
             ->assertJsonCount(1, 'organizations')
             ->assertJsonPath('organizations.0.organization.id', $organization->id)
             ->assertJsonPath('organizations.0.roles', ['ORG_MEMBER'])
-            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view'])
+            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view', 'teams.view', 'focus_sessions.view', 'reports.view'])
             ->assertJsonPath('organizations.0.can_access_dashboard', true);
 
         // The organization itself is an administrative page.
@@ -142,7 +142,7 @@ class CorporateMeTest extends TestCase
         $this->getJson('/api/v1/organization/me')
             ->assertOk()
             ->assertJsonPath('organizations.0.roles', ['ORG_MEMBER'])
-            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view']);
+            ->assertJsonPath('organizations.0.permissions', ['events.view', 'workshops.view', 'notices.view', 'teams.view', 'focus_sessions.view', 'reports.view']);
     }
 
     public function test_a_suspended_member_has_no_dashboard_access(): void

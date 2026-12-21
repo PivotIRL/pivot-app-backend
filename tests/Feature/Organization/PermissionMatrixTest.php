@@ -34,9 +34,9 @@ class PermissionMatrixTest extends TestCase
         return [
             'owner' => [OrganizationRole::ORG_OWNER, [...self::ORG_ADMINISTRATION, P::ORGANIZATION_MANAGE_REPORTING_SETTINGS]],
             'admin' => [OrganizationRole::ORG_ADMIN, self::ORG_ADMINISTRATION],
-            'analyst' => [OrganizationRole::ORG_ANALYST, [P::ORGANIZATION_VIEW, P::REPORTS_VIEW]],
+            'analyst' => [OrganizationRole::ORG_ANALYST, [P::ORGANIZATION_VIEW, P::WORKSHOPS_VIEW, P::REPORTS_VIEW]],
             'member' => [OrganizationRole::ORG_MEMBER, [
-                P::EVENTS_VIEW, P::WORKSHOPS_VIEW, P::NOTICES_VIEW, P::TEAMS_VIEW, P::FOCUS_SESSIONS_VIEW,
+                P::EVENTS_VIEW, P::WORKSHOPS_VIEW, P::NOTICES_VIEW, P::TEAMS_VIEW, P::FOCUS_SESSIONS_VIEW, P::REPORTS_VIEW,
             ]],
         ];
     }
@@ -88,7 +88,7 @@ class PermissionMatrixTest extends TestCase
         $this->grantRole($user, $organization, OrganizationRole::ORG_ADMIN)->update(['revoked_at' => now()]);
 
         $this->assertMatrix(
-            [P::EVENTS_VIEW, P::WORKSHOPS_VIEW, P::NOTICES_VIEW, P::TEAMS_VIEW, P::FOCUS_SESSIONS_VIEW],
+            [P::EVENTS_VIEW, P::WORKSHOPS_VIEW, P::NOTICES_VIEW, P::TEAMS_VIEW, P::FOCUS_SESSIONS_VIEW, P::REPORTS_VIEW],
             fn (P $permission) => $this->access()->hasPermission($user, $permission, $organization),
         );
     }
@@ -99,7 +99,7 @@ class PermissionMatrixTest extends TestCase
         $user = $this->makeMember($organization);
 
         $this->assertMatrix(
-            [P::EVENTS_VIEW, P::WORKSHOPS_VIEW, P::NOTICES_VIEW, P::TEAMS_VIEW, P::FOCUS_SESSIONS_VIEW],
+            [P::EVENTS_VIEW, P::WORKSHOPS_VIEW, P::NOTICES_VIEW, P::TEAMS_VIEW, P::FOCUS_SESSIONS_VIEW, P::REPORTS_VIEW],
             fn (P $permission) => $this->access()->hasPermission($user, $permission, $organization),
         );
     }
@@ -142,10 +142,10 @@ class PermissionMatrixTest extends TestCase
         $this->grantRole($analyst, $organization, OrganizationRole::ORG_MEMBER);
 
         $this->assertMatrix(
-            [P::ORGANIZATION_VIEW, P::REPORTS_VIEW],
+            [P::ORGANIZATION_VIEW, P::WORKSHOPS_VIEW, P::REPORTS_VIEW],
             fn (P $permission) => $this->access()->hasPermission($analyst, $permission, $organization),
         );
-        $this->assertSame([P::ORGANIZATION_VIEW, P::REPORTS_VIEW], $this->access()->permissionsIn($analyst, $organization));
+        $this->assertSame([P::ORGANIZATION_VIEW, P::WORKSHOPS_VIEW, P::REPORTS_VIEW], $this->access()->permissionsIn($analyst, $organization));
     }
 
     public function test_a_member_of_a_suspended_organization_gets_nothing(): void
