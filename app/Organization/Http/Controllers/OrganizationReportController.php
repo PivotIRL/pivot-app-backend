@@ -5,6 +5,7 @@ namespace App\Organization\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationBaseline;
+use App\Organization\Services\OrganizationAccessService;
 use App\Organization\Services\OrganizationReportRules;
 use App\Organization\Services\OrganizationReportService;
 use Illuminate\Http\JsonResponse;
@@ -142,6 +143,11 @@ class OrganizationReportController extends Controller
     public function exportCsv(Request $request, Organization $organization): StreamedResponse
     {
         Gate::authorize('viewReports', $organization);
+
+        // Members may read the reports but not download them.
+        if (app(OrganizationAccessService::class)->hasMemberAccessOnly($request->user(), $organization)) {
+            abort(403, 'Exporting reports requires an administrative role.');
+        }
 
         $range = (string) $request->query('range', '30d');
         $report = $this->reports->summary($organization, $range);

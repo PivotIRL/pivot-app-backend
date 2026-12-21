@@ -158,11 +158,12 @@ Who holds them:
 | `ORG_OWNER` | yes | yes | **yes** |
 | `ORG_ADMIN` | yes | yes | no |
 | `ORG_ANALYST` | yes | **no** | no |
-| `ORG_MEMBER` (no administrative role) | no | no | no |
+| `ORG_MEMBER` (no administrative role) | **yes (read only)** | no | no |
 
 Two consequences worth stating plainly:
 
 - **An Analyst can read every report but cannot open the member detail endpoint** (`403`).
+- **A plain member reads the six report sections (`summary`, `engagement`, `productivity`, `challenges`, `wellbeing`, `baseline`) and nothing more.** The CSV export, the baseline writes and the member detail endpoint stay closed to members (`403`). Members see the same aggregates as everyone else, suppressed below 20 members, and no individual data.
 - **`POST reports/baseline` and the lock endpoint are for the Owner and Pivot Super Admin.**
   `ORG_ADMIN`, `ORG_ANALYST` and `PIVOT_SUPPORT` get `403` with
   `"You do not have permission to manage this organization's reporting settings."`
@@ -170,7 +171,7 @@ Two consequences worth stating plainly:
 
 ### 2.4 Tenant restrictions
 
-`EnsureOrganizationTenant` runs in **full** mode on every report and member route. In full mode:
+`EnsureOrganizationTenant` runs in **member** mode on the six read-only report routes and in **full** mode on every other report and member route (export, baseline writes, member detail). In full mode:
 
 - Pivot staff may enter any organization (the policy still decides the action).
 - A user with **no relationship at all** to the organization gets `404`
@@ -180,8 +181,8 @@ Two consequences worth stating plainly:
 - A user who **is** related but has no usable administrative role — an active `ORG_MEMBER`, for
   example — gets `403` `{"message": "You do not have access to this organization."}`. This
   comes from the middleware, before any policy runs. The read-only member group
-  (`organization.tenant:member`) covers only events, workshops and notices; no report route is
-  in it.
+  (`organization.tenant:member`) covers events, workshops, notices, teams and the six read-only report
+  routes; export and the baseline writes are not in it.
 - A request carrying an `organization_id` input that disagrees with the route's
   `{organization}` gets `403` `{"message": "Cross-organization requests are not allowed."}`.
 - A suspended organization gives `403` `{"message": "This organization is suspended."}`; an
@@ -1161,7 +1162,7 @@ by all six endpoints. The 31st request in a minute returns `429` with `Retry-Aft
 **Hub flag `can_view_reports`.** `GET /api/v1/organization/hub` now returns a boolean
 `data.can_view_reports` so the app can decide whether to show a Reports entry. It uses the same
 `viewReports` policy and reveals no role. It is `false` when the user has no active organization,
-when the organization is suspended, and for plain members. It is only a UI hint; the report
+when the organization is suspended, or when the user cannot read reports. A plain member now gets `true`. It is only a UI hint; the report
 endpoints enforce access themselves.
 
 | Middleware | `organization.auth`, `organization.dashboard`, `organization.tenant` (full), `scopeBindings()` |

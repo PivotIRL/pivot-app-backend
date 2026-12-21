@@ -66,16 +66,28 @@ class MobileOrganizationReportsTest extends TestCase
             ->assertJsonPath('data.range', '30d');
     }
 
-    public function test_plain_member_is_denied_with_forbidden(): void
+    public function test_plain_member_can_read_every_section_and_range(): void
     {
         $organization = $this->organization(Package::PREMIUM);
         Sanctum::actingAs($this->makeMember($organization));
 
         foreach (self::SECTIONS as $section) {
-            $this->getJson("/api/v1/organization/reports/{$section}")
-                ->assertForbidden()
-                ->assertJsonPath('message', "You do not have permission to view this organization's reports.");
+            foreach (self::RANGES as $range) {
+                $this->getJson("/api/v1/organization/reports/{$section}?range={$range}")
+                    ->assertOk()
+                    ->assertJsonStructure(['data']);
+            }
         }
+    }
+
+    public function test_a_suspended_member_is_denied_the_reports(): void
+    {
+        $organization = $this->organization(Package::PREMIUM);
+        $member = $this->makeMember($organization);
+        $member->organizationMemberships()->update(['status' => \App\Organization\Enums\MembershipStatus::SUSPENDED]);
+        Sanctum::actingAs($member);
+
+        $this->getJson('/api/v1/organization/reports/summary')->assertForbidden();
     }
 
     public function test_user_without_active_membership_is_denied(): void
@@ -335,7 +347,7 @@ class MobileOrganizationReportsTest extends TestCase
             [OrganizationRole::ORG_OWNER, true],
             [OrganizationRole::ORG_ADMIN, true],
             [OrganizationRole::ORG_ANALYST, true],
-            [OrganizationRole::ORG_MEMBER, false],
+            [OrganizationRole::ORG_MEMBER, true],
         ];
 
         foreach ($matrix as [$role, $expected]) {

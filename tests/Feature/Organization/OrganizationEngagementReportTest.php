@@ -135,7 +135,7 @@ class OrganizationEngagementReportTest extends TestCase
 
         $member = $this->makeOrgUser($organization, OrganizationRole::ORG_MEMBER);
         $this->actingAsDashboard($member);
-        $this->getJson("/api/v1/organizations/{$organization->id}/reports/engagement")->assertForbidden();
+        $this->getJson("/api/v1/organizations/{$organization->id}/reports/engagement")->assertOk();
     }
 
     public function test_standard_and_premium_packages_can_read_the_core_engagement_report(): void

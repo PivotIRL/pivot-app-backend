@@ -75,16 +75,17 @@ class OrganizationWorkshopTest extends TestCase
         ];
     }
 
-    public function test_an_analyst_cannot_view_workshops(): void
+    public function test_an_analyst_can_read_published_workshops_but_not_drafts_or_creators(): void
     {
-        $workshop = $this->makeWorkshop();
+        $published = $this->makeWorkshop(['status' => 'published']);
+        $draft = $this->makeWorkshop(['status' => 'draft']);
         $this->actingAsRole(OrganizationRole::ORG_ANALYST);
 
-        foreach ([$this->url(), $this->url($workshop)] as $url) {
-            $this->getJson($url)
-                ->assertForbidden()
-                ->assertExactJson(['message' => "You do not have permission to view this organization's workshops."]);
-        }
+        $rows = $this->getJson($this->url())->assertOk()->json('data');
+        $this->assertSame([$published->id], array_map('intval', array_column($rows, 'id')));
+        $this->assertArrayNotHasKey('created_by', $rows[0]);
+        $this->getJson($this->url($published))->assertOk();
+        $this->getJson($this->url($draft))->assertNotFound();
     }
 
     #[DataProvider('rolesWithoutManage')]

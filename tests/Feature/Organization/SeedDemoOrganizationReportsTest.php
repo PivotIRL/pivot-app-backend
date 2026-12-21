@@ -623,19 +623,20 @@ class SeedDemoOrganizationReportsTest extends TestCase
         $this->assertNotEmpty($summary['days']);
         $this->assertNotNull($summary['summary']['focus_per_member']);
 
-        // A plain demo member has no report access on mobile either.
+        // A plain demo member reads the same reports on mobile.
         $member = User::query()->where('email', 'demo-member-01@demo-reports.invalid')->firstOrFail();
         \Laravel\Sanctum\Sanctum::actingAs($member);
-        $this->getJson('/api/v1/organization/reports/summary?range=7d')->assertForbidden();
+        $this->getJson('/api/v1/organization/reports/summary?range=7d')->assertOk()->assertJsonPath('data.min_group_size', 20);
     }
 
-    public function test_a_demo_member_cannot_open_the_reports(): void
+    public function test_a_demo_member_can_read_but_not_export_the_reports(): void
     {
         $this->seedDemo(30);
         $large = $this->large();
         $member = User::query()->where('email', 'demo-member-01@demo-reports.invalid')->firstOrFail();
         $this->actingAsDashboard($member);
 
-        $this->getJson("/api/v1/organizations/{$large->id}/reports/summary?range=7d")->assertForbidden();
+        $this->getJson("/api/v1/organizations/{$large->id}/reports/summary?range=7d")->assertOk()->assertJsonPath('data.range', '7d');
+        $this->getJson("/api/v1/organizations/{$large->id}/reports/export?range=7d")->assertForbidden();
     }
 }
