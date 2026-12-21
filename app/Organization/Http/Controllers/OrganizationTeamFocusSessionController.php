@@ -152,9 +152,13 @@ class OrganizationTeamFocusSessionController extends Controller
         Gate::authorize('manage', $focusSession);
 
         $validated = $request->validated();
-        $urgentContactIds = isset($validated['urgent_contact_user_ids'])
-            ? array_map('intval', $validated['urgent_contact_user_ids'])
-            : [(int) $validated['urgent_contact_user_id']];
+        if (isset($validated['urgent_contact_user_ids']) && is_array($validated['urgent_contact_user_ids'])) {
+            $urgentContactIds = array_map('intval', $validated['urgent_contact_user_ids']);
+        } elseif (! empty($validated['urgent_contact_user_id'])) {
+            $urgentContactIds = [(int) $validated['urgent_contact_user_id']];
+        } else {
+            $urgentContactIds = [];
+        }
 
         $session = $this->focusSessions->reassignUrgentContact(
             session: $focusSession,

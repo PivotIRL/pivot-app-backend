@@ -567,4 +567,82 @@ class OrganizationTeamFocusSessionTest extends TestCase
             ->assertJsonPath('data.urgent_instructions', 'Handle incoming client calls on ext 204.')
             ->assertJsonPath('data.my_participant.is_urgent_contact', true);
     }
+
+    public function test_focus_session_can_start_and_clear_with_no_urgent_contact(): void
+    {
+        Event::fake([
+            TeamFocusSessionStarted::class,
+            TeamFocusUrgentContactUpdated::class,
+        ]);
+        Queue::fake();
+
+        $org = $this->createActiveOrg();
+        $admin = $this->makeOrgUser($org, OrganizationRole::ORG_ADMIN);
+        $leader = $this->createActiveMember($org);
+        $member = $this->createActiveMember($org);
+        $activity = $this->createFocusActivity(15, 'Bake Cozy Oatmeal Cookies');
+
+        $this->actingAsDashboard($admin);
+        $teamId = $this->postJson("/api/v1/organizations/{$org->id}/teams", [
+            'name' => 'Development',
+            'members' => [
+                ['user_id' => $leader->id, 'role' => TeamMemberRole::LEADER->value],
+                ['user_id' => $member->id, 'role' => TeamMemberRole::MEMBER->value],
+            ],
+        ])->assertCreated()->json('data.id');
+
+        // Start session from dashboard with empty urgent_contact_user_ids array (no urgent contact).
+        $createRes = $this->postJson("/api/v1/organizations/{$org->id}/teams/{$teamId}/focus-sessions", [
+            'title' => 'Development deep work',
+            'focus_duration_minutes' => 30,
+            'activity_duration_minutes' => 15,
+            'activity_id' => $activity->id,
+            'urgent_contact_user_ids' => [],
+            'urgent_instructions' => null,
+            'participant_user_ids' => [$leader->id, $member->id],
+        ])->assertCreated();
+
+        $sessionId = $createRes->json('data.id');
+        $this->assertNull($createRes->json('data.urgent_contact'));
+        $this->assertSame([], $createRes->json('data.urgent_contacts'));
+        $this->assertNull($createRes->json('data.urgent_instructions'));
+
+        // Only regular participant notification job is pushed (no urgent contact notification).
+        Queue::assertPushed(SendTeamFocusNotificationJob::class, 1);
+        Queue::assertPushed(SendTeamFocusNotificationJob::class, function (SendTeamFocusNotificationJob $job) {
+            return ($job->data['is_urgent_contact'] ?? null) === 'false';
+        });
+
+        // Assign an urgent contact mid-session, then clear all urgent contacts.
+        $this->patchJson("/api/v1/organizations/{$org->id}/focus-sessions/{$sessionId}/urgent-contact", [
+            'urgent_contact_user_ids' => [$member->id],
+        ])->assertOk()
+            ->assertJsonPath('data.urgent_contact.user_id', $member->id);
+
+        $clearRes = $this->patchJson("/api/v1/organizations/{$org->id}/focus-sessions/{$sessionId}/urgent-contact", [
+            'urgent_contact_user_ids' => [],
+        ])->assertOk();
+
+        $this->assertNull($clearRes->json('data.urgent_contact'));
+        $this->assertSame([], $clearRes->json('data.urgent_contacts'));
+
+        $memberParticipant = OrganizationTeamFocusParticipant::query()
+            ->where('focus_session_id', $sessionId)
+            ->where('user_id', $member->id)
+            ->first();
+        $this->assertSame(TeamFocusParticipantRole::PARTICIPANT, $memberParticipant->role);
+        $this->assertSame(TeamFocusDndMode::PENDING, $memberParticipant->dnd_mode);
+
+        // Cancel and start another session from mobile omitting urgent contact fields altogether.
+        $this->postJson("/api/v1/organizations/{$org->id}/focus-sessions/{$sessionId}/cancel")->assertOk();
+
+        Sanctum::actingAs($leader);
+        $mobileRes = $this->postJson("/api/v1/organization/teams/{$teamId}/focus-sessions", [
+            'activity_id' => $activity->id,
+            'participant_user_ids' => [$leader->id, $member->id],
+        ])->assertCreated();
+
+        $this->assertNull($mobileRes->json('data.urgent_contact'));
+        $this->assertSame([], $mobileRes->json('data.urgent_contacts'));
+    }
 }

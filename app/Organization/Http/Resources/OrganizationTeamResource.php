@@ -75,7 +75,7 @@ class OrganizationTeamResource extends JsonResource
                 $participant = $activeParticipantsByUser->get($member->user_id);
                 $isUrgentContact = $activeSession !== null && (
                     $participant?->isUrgentContact() === true
-                    || (int) $activeSession->urgent_contact_user_id === (int) $member->user_id
+                    || ($activeSession->urgent_contact_user_id !== null && (int) $activeSession->urgent_contact_user_id === (int) $member->user_id)
                 );
 
                 return [

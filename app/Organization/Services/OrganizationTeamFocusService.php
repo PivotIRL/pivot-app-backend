@@ -79,13 +79,7 @@ class OrganizationTeamFocusService
             fn (int $id) => $id > 0,
         )));
 
-        if ($urgentContactIds === []) {
-            throw ValidationException::withMessages([
-                'urgent_contact_user_ids' => ['Select at least one Urgent Contact for this session.'],
-            ]);
-        }
-
-        $primaryUrgentContactId = $urgentContactIds[0];
+        $primaryUrgentContactId = $urgentContactIds[0] ?? null;
         $urgentInstructions = isset($data['urgent_instructions']) && trim((string) $data['urgent_instructions']) !== ''
             ? trim((string) $data['urgent_instructions'])
             : null;
@@ -556,17 +550,13 @@ class OrganizationTeamFocusService
             fn (int $id) => $id > 0,
         )));
 
-        if ($targetIds === []) {
-            throw ValidationException::withMessages([
-                'urgent_contact_user_ids' => ['Select at least one Urgent Contact.'],
-            ]);
-        }
-
-        $teamMemberIds = $session->team()->first()?->members()->pluck('user_id')->map(fn ($id) => (int) $id)->all() ?? [];
-        if (array_diff($targetIds, $teamMemberIds) !== []) {
-            throw ValidationException::withMessages([
-                'urgent_contact_user_ids' => ['Every nominated Urgent Contact must be a member of this team.'],
-            ]);
+        if ($targetIds !== []) {
+            $teamMemberIds = $session->team()->first()?->members()->pluck('user_id')->map(fn ($id) => (int) $id)->all() ?? [];
+            if (array_diff($targetIds, $teamMemberIds) !== []) {
+                throw ValidationException::withMessages([
+                    'urgent_contact_user_ids' => ['Every nominated Urgent Contact must be a member of this team.'],
+                ]);
+            }
         }
 
         $previousUrgentIds = OrganizationTeamFocusParticipant::query()
@@ -581,7 +571,7 @@ class OrganizationTeamFocusService
             ? trim($urgentInstructions)
             : null;
         $instructionsChanged = $updateInstructions && $normalizedInstructions !== $session->urgent_instructions;
-        $primaryUrgentId = $targetIds[0];
+        $primaryUrgentId = $targetIds[0] ?? null;
 
         DB::transaction(function () use (
             $session,
@@ -669,33 +659,35 @@ class OrganizationTeamFocusService
             ? $targetIds
             : ($newlyAssignedIds !== [] ? $newlyAssignedIds : $targetIds);
 
-        $effectiveInstructions = $session->urgent_instructions;
-        $notificationBody = $effectiveInstructions !== null
-            ? "Urgent instructions for {$session->title}: {$effectiveInstructions}"
-            : "You have been nominated as an Urgent Contact for {$session->title}. Keep your notifications enabled.";
+        if ($notifyUserIds !== []) {
+            $effectiveInstructions = $session->urgent_instructions;
+            $notificationBody = $effectiveInstructions !== null
+                ? "Urgent instructions for {$session->title}: {$effectiveInstructions}"
+                : "You have been nominated as an Urgent Contact for {$session->title}. Keep your notifications enabled.";
 
-        $notificationData = [
-            'type' => 'ORG_FOCUS_URGENT_CONTACT_ASSIGNED',
-            'session_id' => $session->id,
-            'team_id' => $session->organization_team_id,
-            'is_urgent_contact' => 'true',
-        ];
-        if ($effectiveInstructions !== null) {
-            $notificationData['urgent_instructions'] = $effectiveInstructions;
+            $notificationData = [
+                'type' => 'ORG_FOCUS_URGENT_CONTACT_ASSIGNED',
+                'session_id' => $session->id,
+                'team_id' => $session->organization_team_id,
+                'is_urgent_contact' => 'true',
+            ];
+            if ($effectiveInstructions !== null) {
+                $notificationData['urgent_instructions'] = $effectiveInstructions;
+            }
+
+            $this->dispatchJobSafely(
+                fn () => SendTeamFocusNotificationJob::dispatch(
+                    userIds: $notifyUserIds,
+                    title: $instructionsChanged && $effectiveInstructions !== null
+                        ? 'Urgent Matter Instructions'
+                        : 'You Are Now Handling Urgent Matters',
+                    body: $notificationBody,
+                    data: $notificationData,
+                    tag: "org_focus_{$session->id}",
+                ),
+                SendTeamFocusNotificationJob::class,
+            );
         }
-
-        $this->dispatchJobSafely(
-            fn () => SendTeamFocusNotificationJob::dispatch(
-                userIds: $notifyUserIds,
-                title: $instructionsChanged && $effectiveInstructions !== null
-                    ? 'Urgent Matter Instructions'
-                    : 'You Are Now Handling Urgent Matters',
-                body: $notificationBody,
-                data: $notificationData,
-                tag: "org_focus_{$session->id}",
-            ),
-            SendTeamFocusNotificationJob::class,
-        );
 
         return $session;
     }

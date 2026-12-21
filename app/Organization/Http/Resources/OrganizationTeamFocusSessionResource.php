@@ -66,13 +66,7 @@ class OrganizationTeamFocusSessionResource extends JsonResource
             ]];
         }
 
-        $primaryUrgentContact = $urgentContacts[0] ?? [
-            'user_id' => $this->urgent_contact_user_id,
-            'name' => $urgentContactUser?->name,
-            'email' => $urgentContactUser?->email,
-            'avatar_url' => $urgentContactUser?->avatar_url ?? null,
-            'badge' => TeamFocusParticipantRole::URGENT_CONTACT->badge(),
-        ];
+        $primaryUrgentContact = $urgentContacts[0] ?? null;
 
         $isViewerUrgentContact = $viewerId !== null && (
             $myParticipant?->isUrgentContact() === true
