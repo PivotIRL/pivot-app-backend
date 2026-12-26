@@ -12,8 +12,8 @@ use Tests\Feature\Organization\Support\ScratchDatabaseWhitelist;
 use Tests\TestCase;
 
 /**
- * Task 1: the admin manual purge (DELETE admin/app-analyze/purge) must not delete streak_logs,
- * on the "streak" tab or the "all" tab. Other old logs are still purged as before.
+ * The admin manual purge (DELETE dashboard/app-analyze/purge) is disabled: it must not delete
+ * streak_logs or any other old log, on the "streak" tab or the "all" tab.
  */
 class AdminAppAnalyzePurgeKeepsStreaksTest extends TestCase
 {
@@ -34,7 +34,7 @@ class AdminAppAnalyzePurgeKeepsStreaksTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_streak_and_all_tabs_never_delete_streak_logs(): void
+    public function test_streak_and_all_tabs_never_delete_any_logs(): void
     {
         Carbon::setTestNow('2026-12-10 12:00:00');
         $user = User::create([
@@ -77,6 +77,6 @@ class AdminAppAnalyzePurgeKeepsStreaksTest extends TestCase
             ->delete(route('admin.app-analyze.purge', ['tab' => 'all']))
             ->assertRedirect();
         $this->assertDatabaseHas('streak_logs', ['id' => $streakId, 'longest_streak' => 30]);
-        $this->assertDatabaseMissing('focus_session_logs', ['id' => $oldFocusId]);
+        $this->assertDatabaseHas('focus_session_logs', ['id' => $oldFocusId]);
     }
 }

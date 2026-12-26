@@ -11,8 +11,8 @@ use Tests\Feature\Organization\Support\ScratchDatabaseWhitelist;
 use Tests\TestCase;
 
 /**
- * Task 1: app:purge-old-usage-logs must never delete streak_logs, which holds one current-state
- * row per user (including the longest streak). Other raw logs keep their existing 30-day purge.
+ * app:purge-old-usage-logs is disabled: raw logs for dates whose historical membership cannot be
+ * proven must not be deleted. streak_logs is never purged either.
  */
 class PurgeOldAppLogsTest extends TestCase
 {
@@ -33,7 +33,7 @@ class PurgeOldAppLogsTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_the_purge_keeps_an_old_streak_row_and_still_deletes_other_old_logs(): void
+    public function test_the_purge_is_disabled_and_keeps_every_old_log(): void
     {
         Carbon::setTestNow('2026-12-10 12:00:00');
         $user = User::create([
@@ -70,10 +70,10 @@ class PurgeOldAppLogsTest extends TestCase
             'updated_at' => now()->subDays(2),
         ]);
 
-        $this->artisan('app:purge-old-usage-logs')->assertSuccessful();
+        $this->artisan('app:purge-old-usage-logs')->assertFailed();
 
         $this->assertDatabaseHas('streak_logs', ['id' => $streakId, 'current_streak' => 12, 'longest_streak' => 40]);
-        $this->assertDatabaseMissing('focus_session_logs', ['id' => $oldFocusId]);
+        $this->assertDatabaseHas('focus_session_logs', ['id' => $oldFocusId]);
         $this->assertDatabaseHas('focus_session_logs', ['id' => $recentFocusId]);
     }
 }
