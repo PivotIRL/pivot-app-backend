@@ -4,8 +4,8 @@ namespace App\Http\Requests;
 
 use App\Models\Country;
 use App\Models\Hobby;
+use App\Models\UserProfile;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class ProfileRequest extends FormRequest
 {
@@ -81,10 +81,20 @@ class ProfileRequest extends FormRequest
 
     /**
      * Determine if the user is authorized to make this request.
+     *
+     * Another user's profile is reported as not found; a body naming another user is refused.
      */
     public function authorize(): bool
     {
-        return true;
+        $userId = (int) $this->user()->getKey();
+        $profile = $this->route('profile');
+
+        if ($profile instanceof UserProfile) {
+            $profile->assertOwnedBy($userId);
+        }
+
+        return ! $this->has('user_id') || $this->input('user_id') === $userId
+            || $this->input('user_id') === (string) $userId;
     }
 
     /**
@@ -95,19 +105,19 @@ class ProfileRequest extends FormRequest
     public function rules(): array
     {
         $isCreate = $this->isMethod('post');
-        $profile = $this->route('profile');
-        $ignoreUserId = $profile?->user_id ?? $this->input('user_id') ?? $this->user()?->id;
 
         return [
             'name' => 'sometimes|string|max:255',
             'user_name' => 'sometimes|string|max:255',
+            // Clients may send the current address back with the form; it cannot be changed here.
             'email' => [
                 'sometimes',
                 'string',
-                'lowercase',
-                'email:rfc,dns',
-                'max:255',
-                Rule::unique('users', 'email')->ignore($ignoreUserId),
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! is_string($value) || strcasecmp($value, (string) $this->user()?->email) !== 0) {
+                        $fail('The email address cannot be changed here.');
+                    }
+                },
             ],
             'user_id' => ($isCreate ? 'required' : 'sometimes') . '|integer|exists:users,id',
             'country_id' => ($isCreate ? 'required_without:country_name' : 'sometimes') . '|integer|exists:countries,id',

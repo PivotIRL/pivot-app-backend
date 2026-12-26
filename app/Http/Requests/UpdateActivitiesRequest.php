@@ -23,7 +23,11 @@ class UpdateActivitiesRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        $userId = (int) $this->user()->getKey();
+
+        // Hobbies can only be changed for the signed-in user.
+        return ! $this->has('user_id') || $this->input('user_id') === $userId
+            || $this->input('user_id') === (string) $userId;
     }
 
     public function rules(): array

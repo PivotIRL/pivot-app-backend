@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -39,6 +40,16 @@ class UserProfile extends Model
     public function getRouteKeyName(): string
     {
         return 'user_id';
+    }
+
+    /**
+     * Another user's profile is reported exactly like a missing one.
+     */
+    public function assertOwnedBy(int $userId): void
+    {
+        if ((int) $this->user_id !== $userId) {
+            throw (new ModelNotFoundException)->setModel(self::class, [$this->user_id]);
+        }
     }
 
     /**

@@ -29,11 +29,12 @@ class ProfileController extends Controller
     {
         $validated = $request->validated();
 
-        if (! empty($validated['user_id'])) {
-            $existingProfile = UserProfile::query()->where('user_id', $validated['user_id'])->first();
-            if ($existingProfile) {
-                return $this->update($request, $existingProfile);
-            }
+        // A profile is only ever created or updated for the signed-in user.
+        $validated['user_id'] = (int) $request->user()->getKey();
+
+        $existingProfile = UserProfile::query()->where('user_id', $validated['user_id'])->first();
+        if ($existingProfile) {
+            return $this->update($request, $existingProfile);
         }
 
         $profile = $this->profileService->store($validated);
@@ -55,9 +56,9 @@ class ProfileController extends Controller
             ->setStatusCode(201);
     }
 
-    public function index()
+    public function index(Request $request)
     {
-        $profiles = $this->profileService->list();
+        $profiles = $this->profileService->listForUser((int) $request->user()->getKey());
 
         return UserProfileResource::collection($profiles);
     }
@@ -79,8 +80,10 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function show(UserProfile $profile)
+    public function show(Request $request, UserProfile $profile)
     {
+        $profile->assertOwnedBy((int) $request->user()->getKey());
+
         return new UserProfileResource($profile);
     }
 
@@ -121,11 +124,9 @@ class ProfileController extends Controller
         $hobbyIds = $validated['hobby_ids'] ?? [];
 
         $userData = [];
+        // The email address is never written here: there is no way to verify a new one yet.
         if (array_key_exists('name', $validated)) {
             $userData['name'] = $validated['name'];
-        }
-        if (array_key_exists('email', $validated)) {
-            $userData['email'] = $validated['email'];
         }
 
         if (! empty($userData)) {
@@ -133,6 +134,7 @@ class ProfileController extends Controller
         }
 
         unset(
+            $validated['user_id'],
             $validated['name'],
             $validated['user_name'],
             $validated['email'],
@@ -171,7 +173,7 @@ class ProfileController extends Controller
     public function updateActivities(UpdateActivitiesRequest $request)
     {
         $validated = $request->validated();
-        $profile = $this->profileService->getByUserId((int) $validated['user_id']);
+        $profile = $this->profileService->getByUserId((int) $request->user()->getKey());
         $profile->loadMissing('user');
         $user = $profile->user;
 
@@ -193,8 +195,10 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function destroy(UserProfile $profile)
+    public function destroy(Request $request, UserProfile $profile)
     {
+        $profile->assertOwnedBy((int) $request->user()->getKey());
+
         $this->profileService->delete($profile);
 
         return response()->json([

@@ -10,10 +10,11 @@ use Illuminate\Support\Facades\DB;
 
 class UserProfileRepository implements UserProfileRepositoryInterface
 {
-    public function all(): Collection
+    public function allForUser(int $userId): Collection
     {
         return UserProfile::query()
             ->with(['user:id,name,email', 'country:id,name', 'hobbies:id,name'])
+            ->where('user_id', $userId)
             ->get();
     }
 

@@ -5,7 +5,7 @@ use App\Models\UserProfile;
 
 interface UserProfileRepositoryInterface
 {
-    public function all();
+    public function allForUser(int $userId);
     public function create(array $data);
     public function findByUserId(int $userId): UserProfile;
     public function update(UserProfile $userProfile, array $data): UserProfile;

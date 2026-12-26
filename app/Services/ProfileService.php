@@ -16,9 +16,9 @@ class ProfileService
         return $this->repository->create($data);
     }
 
-    public function list()
+    public function listForUser(int $userId)
     {
-        return $this->repository->all();
+        return $this->repository->allForUser($userId);
     }
 
     public function getByUserId(int $userId): UserProfile
