@@ -1551,12 +1551,12 @@ purpose; it exposes emotion counts but no user identifiers.
 
 ### 8.6 Streak logs are no longer purged (task 1)
 
-`php artisan app:purge-old-usage-logs` (scheduled daily at 02:00) and the admin manual purge
+`php artisan app:purge-old-usage-logs` (scheduled run temporarily paused, see section 9) and the admin manual purge
 (`DELETE admin/app-analyze/purge`, on both the `streak` and `all` tabs) no longer delete from
 `streak_logs`. `streak_logs` holds one row per user carrying the longest streak, so deleting it
 30 days after creation lost that figure permanently. `app_usage_logs`, `app_block_logs`,
-`focus_session_logs`, `activity_logs`, `goal_logs` and `emotion_logs` are still purged, and the
-reported total no longer includes a streak count.
+`focus_session_logs`, `activity_logs`, `goal_logs` and `emotion_logs` are still deleted whenever a purge
+is run, and the reported total no longer includes a streak count.
 
 ---
 
@@ -1566,9 +1566,18 @@ Not HTTP endpoints, but the report endpoints return nothing without them.
 
 | Command / job | Schedule | Purpose |
 |---|---|---|
-| `AggregateOrganizationDailyMetrics` (job) | daily at 00:30 | Rolls yesterday's (UTC) raw telemetry into `organization_daily_metrics`, `organization_weekly_metrics` and `organization_report_participants`, for every active organization. |
-| `PurgeExpiredOrganizationMetrics` (job) | daily at 01:00 | Prunes daily aggregates and participant rows past each organization's `reporting_config.retention_months` (clamped to 12–24, default 24). |
-| `app:purge-old-usage-logs` | daily at 02:00 | Deletes raw app logs older than 30 days. Never deletes `streak_logs` (section 8.6). |
+| `AggregateOrganizationDailyMetrics` (job, `reports` queue) | daily at 00:30 | Rolls yesterday's (UTC) raw telemetry into `organization_daily_metrics`, `organization_weekly_metrics` and `organization_report_participants`, for every active organization. |
+| `PurgeExpiredOrganizationMetrics` (job, `reports` queue) | daily at 01:00 | Prunes daily aggregates and participant rows past each organization's `reporting_config.retention_months` (clamped to 12–24, default 24). |
+| `app:purge-old-usage-logs` | **not scheduled (temporarily paused)** | Deletes raw app logs older than 30 days. Never deletes `streak_logs` (section 8.6). |
+
+**Queue worker required.** Both jobs above go to the `reports` queue. A worker must run with `--queue=reports`,
+for example `php artisan queue:work database --queue=reports --tries=1 --timeout=80`; without it neither job is
+processed. Do not add `default` to that worker's queue list.
+
+**Raw-log purge temporarily paused.** Nothing yet guarantees that a date was aggregated before its raw logs are
+deleted, and deleted raw logs cannot be rebuilt. While paused, raw logs are kept longer than 30 days. Do not run
+`app:purge-old-usage-logs` or the admin manual purge (`DELETE admin/app-analyze/purge`): both still delete raw
+logs. Restore the schedule only once the purge checks that aggregation succeeded for the dates it would delete.
 
 `reclaimed_minutes` counts each blocking event once. `AppBlockLogService::storeBatch()` writes
 one `app_block_logs` row per app in an event but repeats the event-level `time_saved_minutes` on
@@ -1586,7 +1595,7 @@ it twice gives the same result.
 **Not in this release (task 9, deferred):** there is no backfill command and no re-aggregation
 of late uploads. Only yesterday is aggregated each night, so data uploaded more than a day late is
 not counted, and the new report columns fill only from the first nightly run after deployment.
-The raw-log purge is unchanged apart from keeping `streak_logs`.
+The scheduled raw-log purge is temporarily paused (see above).
 
 ---
 

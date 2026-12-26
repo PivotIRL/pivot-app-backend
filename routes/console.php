@@ -36,10 +36,13 @@ Artisan::command('activities:normalize-instructions', function () {
 })->purpose('Normalize activities instruction text format and fix common key/format issues.');
 
 // Aggregate yesterday's organization metrics BEFORE raw logs > 30 days are purged.
-Schedule::job(new AggregateOrganizationDailyMetrics)->dailyAt('00:30');
-Schedule::job(new PurgeExpiredOrganizationMetrics)->dailyAt('01:00');
-// Automatically purge app analytics logs older than 30 days every day
-Schedule::command('app:purge-old-usage-logs')->dailyAt('02:00');
+// Both use their own 'reports' queue: a worker must run with --queue=reports, or neither is ever processed.
+Schedule::job(new AggregateOrganizationDailyMetrics, 'reports')->dailyAt('00:30');
+Schedule::job(new PurgeExpiredOrganizationMetrics, 'reports')->dailyAt('01:00');
+// TEMPORARY PAUSE (safety): app:purge-old-usage-logs is not scheduled. Nothing yet guarantees that a date was
+// aggregated before its raw logs are deleted, and deleted raw logs cannot be rebuilt. While paused, raw logs are
+// kept longer than 30 days. Do not run the command by hand. Restore the schedule only once the purge checks that
+// aggregation succeeded for the dates it would delete.
 Schedule::command('notifications:send-engagement')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('notifications:send-global')->everyMinute()->withoutOverlapping()->runInBackground();
 Schedule::command('organization:advance-focus-sessions')->everyMinute()->withoutOverlapping();
