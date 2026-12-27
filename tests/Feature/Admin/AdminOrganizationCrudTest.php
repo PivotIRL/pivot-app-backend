@@ -62,7 +62,25 @@ class AdminOrganizationCrudTest extends TestCase
             'country_code' => 'au',
             'pricing_config' => ['currency' => 'aud', 'unit_price' => '12.50', 'discount_percent' => '', 'minimum_seats' => '', 'platform_fee' => ''],
             'entitlements' => [['feature_key' => '', 'value_json' => '']],
+            'portal_users' => [
+                [
+                    'name' => 'Acme Owner',
+                    'email' => 'owner@acme.test',
+                    'role' => 'ORG_OWNER',
+                    'password' => 'StrongPass123!@#',
+                ],
+            ],
         ], $overrides);
+    }
+
+    private function validUpdatePayload(array $overrides = []): array
+    {
+        $payload = $this->validPayload($overrides);
+        if (! array_key_exists('portal_users', $overrides)) {
+            unset($payload['portal_users']);
+        }
+
+        return $payload;
     }
 
     // Authorization
@@ -261,7 +279,7 @@ class AdminOrganizationCrudTest extends TestCase
         $this->post('/dashboard/organizations', $this->validPayload())->assertSessionHasNoErrors();
         $organization = Organization::where('slug', 'acme-corp')->firstOrFail();
 
-        $this->put("/dashboard/organizations/{$organization->id}", $this->validPayload([
+        $this->put("/dashboard/organizations/{$organization->id}", $this->validUpdatePayload([
             'name' => 'Acme Corporation',
             'seat_limit' => 40,
             'contract_start_at' => $organization->contract_start_at->format('Y-m-d\TH:i'),
@@ -288,7 +306,7 @@ class AdminOrganizationCrudTest extends TestCase
         $organization = Organization::where('slug', 'acme-corp')->firstOrFail();
         $auditCount = OrganizationAuditLog::count();
 
-        $this->put("/dashboard/organizations/{$organization->id}", $this->validPayload([
+        $this->put("/dashboard/organizations/{$organization->id}", $this->validUpdatePayload([
             'contract_start_at' => $organization->contract_start_at->format('Y-m-d\TH:i'),
             'contract_end_at' => $organization->contract_end_at->format('Y-m-d\TH:i'),
         ]))->assertSessionHas('success', 'No changes were made.');
@@ -302,7 +320,7 @@ class AdminOrganizationCrudTest extends TestCase
         $bands = [['minimum_seats' => 100, 'unit_price' => 9]];
         $organization = Organization::factory()->create(['pricing_config' => ['currency' => 'AUD', 'volume_bands' => $bands]]);
 
-        $this->put("/dashboard/organizations/{$organization->id}", $this->validPayload([
+        $this->put("/dashboard/organizations/{$organization->id}", $this->validUpdatePayload([
             'name' => $organization->name,
             'slug' => $organization->slug,
             'pricing_config' => ['currency' => 'USD'],
@@ -320,7 +338,7 @@ class AdminOrganizationCrudTest extends TestCase
         $this->get("/dashboard/organizations/{$organization->id}/edit")->assertOk()->assertSee('cannot be edited here');
 
         $this->from("/dashboard/organizations/{$organization->id}/edit")
-            ->put("/dashboard/organizations/{$organization->id}", $this->validPayload(['name' => 'Renamed', 'slug' => $organization->slug]))
+            ->put("/dashboard/organizations/{$organization->id}", $this->validUpdatePayload(['name' => 'Renamed', 'slug' => $organization->slug]))
             ->assertRedirect("/dashboard/organizations/{$organization->id}/edit")
             ->assertSessionHasErrors('organization');
 
@@ -333,7 +351,7 @@ class AdminOrganizationCrudTest extends TestCase
         Organization::factory()->create(['slug' => 'taken']);
         $organization = Organization::factory()->create();
 
-        $this->put("/dashboard/organizations/{$organization->id}", $this->validPayload(['slug' => 'taken']))
+        $this->put("/dashboard/organizations/{$organization->id}", $this->validUpdatePayload(['slug' => 'taken']))
             ->assertSessionHasErrors('slug');
     }
 

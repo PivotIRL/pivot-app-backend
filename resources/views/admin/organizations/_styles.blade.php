@@ -90,6 +90,78 @@
         margin-bottom: .75rem
     }
 
+    .org-portal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: .875rem
+    }
+
+    .org-portal-user-row {
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: var(--radius-md, 10px);
+        padding: 1rem;
+        margin-bottom: .875rem;
+        background: var(--bg-main, #f8fafc)
+    }
+
+    .org-portal-user-row__head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: .75rem;
+        flex-wrap: wrap;
+        margin-bottom: .75rem
+    }
+
+    .org-portal-user-row__title {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        flex-wrap: wrap;
+        color: var(--text-heading);
+        font-size: .875rem
+    }
+
+    .org-portal-user-row__foot {
+        margin-top: .75rem;
+        padding-top: .75rem;
+        border-top: 1px solid var(--border-color, #e2e8f0)
+    }
+
+    .org-password-group {
+        display: flex;
+        gap: .35rem;
+        align-items: stretch
+    }
+
+    .org-password-group .form-control {
+        flex: 1;
+        min-width: 0
+    }
+
+    .org-checkbox-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        font-size: .85rem;
+        color: var(--text-heading);
+        cursor: pointer
+    }
+
+    .org-checkbox-inline input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+        accent-color: #249d76;
+        cursor: pointer
+    }
+
+    .org-portal-role-legend {
+        margin-top: .25rem
+    }
+
     .org-details {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));

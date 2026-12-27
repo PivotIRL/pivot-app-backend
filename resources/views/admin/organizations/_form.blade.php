@@ -9,6 +9,52 @@
     $selectedPackage = old('package_code', $organization->package_code?->value ?? 'STANDARD');
     $selectedType = old('organization_type', $organization->organization_type?->value ?? 'CORPORATE');
     $selectedTimezone = old('timezone', $organization->timezone ?? 'UTC');
+
+    $existingPortalUsersById = collect($portalUsers ?? [])->keyBy('user_id');
+    $oldPortalUsers = old('portal_users');
+    if (is_array($oldPortalUsers)) {
+        $portalUserRows = array_values(array_map(function ($row) use ($existingPortalUsersById) {
+            $userId = isset($row['user_id']) && is_numeric($row['user_id']) ? (int) $row['user_id'] : null;
+            $existing = $userId ? $existingPortalUsersById->get($userId) : null;
+
+            return [
+                'user_id' => $userId,
+                'name' => (string) ($row['name'] ?? ''),
+                'email' => (string) ($row['email'] ?? ''),
+                'role' => (string) ($row['role'] ?? 'ORG_OWNER'),
+                'is_disabled' => filter_var($row['is_disabled'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'account_status' => $existing['account_status'] ?? null,
+                'last_login_at' => $existing['last_login_at'] ?? null,
+                'has_password' => $existing['has_password'] ?? false,
+            ];
+        }, $oldPortalUsers));
+    } elseif ($organization->exists) {
+        $portalUserRows = collect($portalUsers ?? [])->map(fn ($row) => [
+            'user_id' => $row['user_id'],
+            'name' => $row['name'],
+            'email' => $row['email'],
+            'role' => $row['role']->value,
+            'is_disabled' => $row['is_disabled'],
+            'account_status' => $row['account_status'],
+            'last_login_at' => $row['last_login_at'],
+            'has_password' => $row['has_password'],
+        ])->values()->all();
+    } else {
+        $portalUserRows = [];
+    }
+
+    if (! $organization->exists && $portalUserRows === []) {
+        $portalUserRows = [[
+            'user_id' => null,
+            'name' => '',
+            'email' => '',
+            'role' => 'ORG_OWNER',
+            'is_disabled' => false,
+            'account_status' => null,
+            'last_login_at' => null,
+            'has_password' => false,
+        ]];
+    }
 @endphp
 
 @csrf
@@ -144,6 +190,175 @@
     <button type="button" class="btn btn-secondary btn-sm" onclick="addEntitlementRow()"><i class="fa-solid fa-plus"></i> Add entitlement</button>
 </div>
 
+<div id="portal-users" style="margin-top: 1.5rem;">
+    <input type="hidden" name="portal_users_submitted" value="1">
+    <div class="org-portal-header">
+        <div>
+            <h4 class="org-section-title" style="margin: 0;">Corporate Portal Contacts (Login Access) {{ $organization->exists ? '' : '*' }}</h4>
+            <p class="org-muted" style="margin-top: .25rem;">
+                Add one or more users who can sign in to the Corporate Portal for this organization. Each user is strictly scoped to this organization only.
+            </p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="addPortalUserRow()">
+            <i class="fa-solid fa-user-plus"></i> Add Portal User
+        </button>
+    </div>
+
+    @error('portal_users')
+    <div class="org-alert org-alert-danger" style="margin-bottom: .75rem;">{{ $message }}</div>
+    @enderror
+
+    <div id="org-portal-user-rows">
+        @foreach($portalUserRows as $index => $portalUser)
+        @php
+            $isExisting = ! empty($portalUser['user_id']);
+            $statusValue = $portalUser['account_status']?->value;
+        @endphp
+        <div class="org-portal-user-row" data-existing="{{ $isExisting ? '1' : '0' }}">
+            @if($isExisting)
+            <input type="hidden" name="portal_users[{{ $index }}][user_id]" value="{{ $portalUser['user_id'] }}">
+            @endif
+            <div class="org-portal-user-row__head">
+                <div class="org-portal-user-row__title">
+                    <strong>{{ $isExisting ? 'Existing Portal Contact' : 'New Portal Contact' }}</strong>
+                    @if($isExisting)
+                        @if($statusValue === 'disabled')
+                        <span class="org-cat-badge org-cat-badge--warn">Disabled</span>
+                        @elseif($statusValue === 'active')
+                        <span class="org-cat-badge org-cat-badge--public">Active</span>
+                        @else
+                        <span class="org-cat-badge org-cat-badge--muted">Pending setup</span>
+                        @endif
+                        @if(! empty($portalUser['last_login_at']))
+                        <span class="org-cell-sub" style="display: inline; margin: 0;">Last login: {{ $portalUser['last_login_at']->format('M d, Y H:i') }}</span>
+                        @endif
+                    @endif
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="removePortalUserRow(this)" title="{{ $isExisting ? 'Revoke portal access' : 'Remove contact' }}">
+                    <i class="fa-solid fa-xmark"></i> {{ $isExisting ? 'Revoke' : 'Remove' }}
+                </button>
+            </div>
+
+            @error("portal_users.$index.user_id")<small class="org-error" style="margin-bottom: .5rem;">{{ $message }}</small>@enderror
+
+            <div class="org-form-grid">
+                <div class="form-group">
+                    <label class="form-label">Contact name *</label>
+                    <input type="text" name="portal_users[{{ $index }}][name]" class="form-control" value="{{ $portalUser['name'] }}" maxlength="255" placeholder="Jane Doe" required>
+                    @error("portal_users.$index.name")<small class="org-error">{{ $message }}</small>@enderror
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Login email *</label>
+                    <input type="email" name="portal_users[{{ $index }}][email]" class="form-control" value="{{ $portalUser['email'] }}" maxlength="255" placeholder="jane@company.com" autocomplete="off" required>
+                    @error("portal_users.$index.email")<small class="org-error">{{ $message }}</small>@enderror
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Portal role *</label>
+                    <select name="portal_users[{{ $index }}][role]" class="form-control" required>
+                        @foreach($portalRoles as $portalRole)
+                        <option value="{{ $portalRole->value }}" @selected(($portalUser['role'] ?? 'ORG_OWNER') === $portalRole->value)>{{ $portalRole->label() }}</option>
+                        @endforeach
+                    </select>
+                    @error("portal_users.$index.role")<small class="org-error">{{ $message }}</small>@enderror
+                </div>
+                <div class="form-group">
+                    <label class="form-label">
+                        Portal password {{ $isExisting ? '' : '*' }}
+                        @if($isExisting)<span>(leave blank to keep current)</span>@endif
+                    </label>
+                    <div class="org-password-group">
+                        <input type="password"
+                            name="portal_users[{{ $index }}][password]"
+                            class="form-control org-password-input"
+                            maxlength="72"
+                            autocomplete="new-password"
+                            placeholder="{{ $isExisting ? 'Leave blank to keep current password' : 'Min 12 chars, upper/lower/number/symbol' }}"
+                            @required(! $isExisting)>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="togglePortalPassword(this)" title="Show or hide password">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="generatePortalPassword(this)" title="Generate strong password">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="copyPortalPassword(this)" title="Copy password">
+                            <i class="fa-solid fa-copy"></i>
+                        </button>
+                    </div>
+                    @error("portal_users.$index.password")<small class="org-error">{{ $message }}</small>@enderror
+                </div>
+            </div>
+
+            @if($isExisting)
+            <div class="org-portal-user-row__foot">
+                <label class="org-checkbox-inline">
+                    <input type="hidden" name="portal_users[{{ $index }}][is_disabled]" value="0">
+                    <input type="checkbox" name="portal_users[{{ $index }}][is_disabled]" value="1" @checked($portalUser['is_disabled'])>
+                    <span>Disable portal sign-in for this contact</span>
+                </label>
+            </div>
+            @endif
+        </div>
+        @endforeach
+    </div>
+
+    <div class="org-portal-role-legend">
+        <small class="org-cell-sub" style="margin: 0;">
+            <strong>Password rules:</strong> At least 12 characters including uppercase, lowercase, a number, and a symbol.
+            <strong>Roles:</strong>
+            @foreach($portalRoles as $portalRole)
+            {{ $portalRole->label() }}@if(! $loop->last) · @endif
+            @endforeach
+            — portal passwords are stored separately from mobile app logins.
+        </small>
+    </div>
+</div>
+
+<template id="org-portal-user-template">
+    <div class="org-portal-user-row" data-existing="0">
+        <div class="org-portal-user-row__head">
+            <div class="org-portal-user-row__title">
+                <strong>New Portal Contact</strong>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="removePortalUserRow(this)" title="Remove contact">
+                <i class="fa-solid fa-xmark"></i> Remove
+            </button>
+        </div>
+        <div class="org-form-grid">
+            <div class="form-group">
+                <label class="form-label">Contact name *</label>
+                <input type="text" data-name="name" class="form-control" maxlength="255" placeholder="Jane Doe" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Login email *</label>
+                <input type="email" data-name="email" class="form-control" maxlength="255" placeholder="jane@company.com" autocomplete="off" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Portal role *</label>
+                <select data-name="role" class="form-control" required>
+                    @foreach($portalRoles as $portalRole)
+                    <option value="{{ $portalRole->value }}" @selected($portalRole->value === 'ORG_ADMIN')>{{ $portalRole->label() }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Portal password *</label>
+                <div class="org-password-group">
+                    <input type="password" data-name="password" class="form-control org-password-input" maxlength="72" autocomplete="new-password" placeholder="Min 12 chars, upper/lower/number/symbol" required>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="togglePortalPassword(this)" title="Show or hide password">
+                        <i class="fa-solid fa-eye"></i>
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="generatePortalPassword(this)" title="Generate strong password">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="copyPortalPassword(this)" title="Copy password">
+                        <i class="fa-solid fa-copy"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
 <template id="org-entitlement-template">
     <div class="org-entitlement-row">
         <div><input type="text" data-name="feature_key" class="form-control" maxlength="100" placeholder="Feature key, e.g. advanced_reports"></div>
@@ -188,5 +403,92 @@
 
     function removeEntitlementRow(button) {
         button.closest('.org-entitlement-row').remove();
+    }
+
+    let portalUserIndex = {{ count($portalUserRows) }};
+
+    function addPortalUserRow() {
+        const container = document.getElementById('org-portal-user-rows');
+        const row = document.getElementById('org-portal-user-template').content.firstElementChild.cloneNode(true);
+        const isFirst = container.children.length === 0;
+        row.querySelectorAll('[data-name]').forEach(input => {
+            input.name = `portal_users[${portalUserIndex}][${input.dataset.name}]`;
+            if (input.dataset.name === 'role' && isFirst) {
+                input.value = 'ORG_OWNER';
+            }
+        });
+        portalUserIndex++;
+        container.appendChild(row);
+    }
+
+    function removePortalUserRow(button) {
+        const row = button.closest('.org-portal-user-row');
+        if (row.dataset.existing === '1') {
+            const email = row.querySelector('input[type="email"]')?.value || 'this contact';
+            if (!confirm(`Revoke Corporate Portal access for ${email} when you save changes?`)) {
+                return;
+            }
+        }
+        row.remove();
+    }
+
+    function togglePortalPassword(button) {
+        const input = button.closest('.org-password-group')?.querySelector('.org-password-input');
+        const icon = button.querySelector('i');
+        if (!input || !icon) return;
+        const showing = input.type === 'text';
+        input.type = showing ? 'password' : 'text';
+        icon.className = showing ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
+    }
+
+    function generatePortalPassword(button) {
+        const group = button.closest('.org-password-group');
+        const input = group?.querySelector('.org-password-input');
+        if (!input) return;
+
+        const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        const lower = 'abcdefghjkmnpqrstuvwxyz';
+        const digits = '23456789';
+        const symbols = '!@#$%^&*()-_=+';
+        const all = upper + lower + digits + symbols;
+
+        const pick = (chars) => {
+            const buf = new Uint32Array(1);
+            window.crypto.getRandomValues(buf);
+            return chars[buf[0] % chars.length];
+        };
+
+        const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+        while (chars.length < 14) {
+            chars.push(pick(all));
+        }
+
+        for (let i = chars.length - 1; i > 0; i--) {
+            const buf = new Uint32Array(1);
+            window.crypto.getRandomValues(buf);
+            const j = buf[0] % (i + 1);
+            [chars[i], chars[j]] = [chars[j], chars[i]];
+        }
+
+        input.value = chars.join('');
+        input.type = 'text';
+        const toggleIcon = group.querySelector('button[onclick*="togglePortalPassword"] i');
+        if (toggleIcon) toggleIcon.className = 'fa-solid fa-eye-slash';
+    }
+
+    function copyPortalPassword(button) {
+        const input = button.closest('.org-password-group')?.querySelector('.org-password-input');
+        if (!input || !input.value) return;
+
+        const icon = button.querySelector('i');
+        const restore = () => {
+            if (!icon) return;
+            icon.className = 'fa-solid fa-check';
+            setTimeout(() => { icon.className = 'fa-solid fa-copy'; }, 1200);
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(input.value).then(restore).catch(() => {});
+        }
     }
 </script>

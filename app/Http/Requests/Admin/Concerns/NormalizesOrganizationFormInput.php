@@ -29,6 +29,10 @@ trait NormalizesOrganizationFormInput
         $input['pricing_config'] = $this->normalizedPricing();
         $input['entitlements'] = $this->normalizedEntitlements();
 
+        if ($this->shouldNormalizePortalUsers()) {
+            $input['portal_users'] = $this->normalizedPortalUsers();
+        }
+
         $this->merge($input);
 
         // Entitlements only exist on the CUSTOM package; the service clears them for other packages.
@@ -45,6 +49,46 @@ trait NormalizesOrganizationFormInput
     protected function existingVolumeBands(): ?array
     {
         return null;
+    }
+
+    protected function shouldNormalizePortalUsers(): bool
+    {
+        return false;
+    }
+
+    private function normalizedPortalUsers(): array
+    {
+        $rows = [];
+
+        foreach ((array) $this->input('portal_users', []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $rawUserId = $row['user_id'] ?? null;
+            $userId = is_numeric($rawUserId) ? (int) $rawUserId : null;
+            $name = trim((string) ($row['name'] ?? ''));
+            $email = strtolower(trim((string) ($row['email'] ?? '')));
+            $role = trim((string) ($row['role'] ?? ''));
+            $password = is_string($row['password'] ?? null) ? $row['password'] : '';
+            $isDisabled = filter_var($row['is_disabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+            // Drop completely blank new rows so an untouched placeholder row does not trigger field errors.
+            if ($userId === null && $name === '' && $email === '' && $password === '') {
+                continue;
+            }
+
+            $rows[] = [
+                'user_id' => $userId,
+                'name' => $name,
+                'email' => $email,
+                'role' => $role,
+                'password' => $password === '' ? null : $password,
+                'is_disabled' => $isDisabled,
+            ];
+        }
+
+        return $rows;
     }
 
     private function normalizedPricing(): ?array
@@ -96,6 +140,15 @@ trait NormalizesOrganizationFormInput
             'entitlements.*.value_json.array' => 'Each entitlement value must be a JSON object, for example {"limit": 10}.',
             'slug.alpha_dash' => 'The slug may only contain letters, numbers, dashes and underscores.',
             'slug.unique' => 'This slug is already used by another organization (including removed organizations).',
+            'portal_users.required' => 'Add at least one Corporate Portal contact login.',
+            'portal_users.min' => 'Add at least one Corporate Portal contact login.',
+            'portal_users.*.name.required' => 'Enter the portal contact name.',
+            'portal_users.*.email.required' => 'Enter a login email address.',
+            'portal_users.*.email.email' => 'Enter a valid login email address.',
+            'portal_users.*.email.distinct' => 'Each portal contact must have a unique login email.',
+            'portal_users.*.role.required' => 'Choose a Corporate Portal role.',
+            'portal_users.*.role.in' => 'Choose a valid Corporate Portal role (Owner, Admin, or Analyst).',
+            'portal_users.*.password.required' => 'Enter a login password for this portal contact.',
         ];
     }
 }

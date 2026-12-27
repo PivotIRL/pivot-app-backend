@@ -8,11 +8,13 @@ use App\Http\Requests\Admin\UpdateAdminOrganizationRequest;
 use App\Models\Hobby;
 use App\Organization\Enums\MembershipStatus;
 use App\Organization\Enums\OrganizationCategoryScope;
+use App\Organization\Enums\OrganizationRole;
 use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Enums\OrganizationType;
 use App\Organization\Enums\Package;
 use App\Organization\Exceptions\OrganizationActionException;
 use App\Organization\Models\Organization;
+use App\Organization\Services\AdminOrganizationPortalUserService;
 use App\Organization\Services\OrganizationCategoryService;
 use App\Organization\Services\OrganizationControlService;
 use App\Organization\Services\OrganizationService;
@@ -20,6 +22,7 @@ use BackedEnum;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -34,6 +37,7 @@ class OrganizationController extends Controller
         protected OrganizationService $organizations,
         protected OrganizationControlService $control,
         protected OrganizationCategoryService $organizationCategories,
+        protected AdminOrganizationPortalUserService $portalUsers,
     ) {}
 
     public function index(Request $request): View
@@ -66,14 +70,28 @@ class OrganizationController extends Controller
     {
         return view('admin.organizations.create', [
             'organization' => new Organization(['timezone' => 'UTC']),
+            'portalUsers' => collect(),
             ...$this->formOptions(),
         ]);
     }
 
     public function store(StoreAdminOrganizationRequest $request): RedirectResponse
     {
-        // No User actor: the audit log records the signed-in admin (actor_type "admin").
-        $organization = $this->organizations->create($request->validated());
+        $validated = $request->validated();
+        $portalUsers = $validated['portal_users'] ?? [];
+        unset($validated['portal_users']);
+
+        try {
+            // No User actor: the audit log records the signed-in admin (actor_type "admin").
+            $organization = DB::transaction(function () use ($validated, $portalUsers): Organization {
+                $organization = $this->organizations->create($validated);
+                $this->portalUsers->sync($organization, $portalUsers);
+
+                return $organization;
+            });
+        } catch (OrganizationActionException $e) {
+            return back()->withInput()->withErrors(['organization' => $e->getMessage()]);
+        }
 
         return redirect()
             ->route('admin.organizations.show', $organization)
@@ -104,6 +122,7 @@ class OrganizationController extends Controller
         return view('admin.organizations.show', [
             'organization' => $organization,
             'contracts' => $this->organizations->contractsFor($organization),
+            'portalUsers' => $this->portalUsers->listFor($organization),
             'auditLogs' => $organization->auditLogs()->with('actor:id,name,email')->latest('id')->limit(10)->get(),
             'allCategories' => $allCategories,
             'focusReadyCounts' => $this->organizationCategories->focusReadyCountsByHobbyId(),
@@ -172,24 +191,50 @@ class OrganizationController extends Controller
 
         return view('admin.organizations.edit', [
             'organization' => $organization,
+            'portalUsers' => $this->portalUsers->listFor($organization),
             ...$this->formOptions(),
         ]);
     }
 
     public function update(UpdateAdminOrganizationRequest $request, Organization $organization): RedirectResponse
     {
-        $changes = $this->changedFields($organization, $request->validated());
+        $validated = $request->validated();
+        $syncPortalUsers = array_key_exists('portal_users', $validated) || $request->boolean('portal_users_submitted');
+        $portalUsers = $validated['portal_users'] ?? [];
+        unset($validated['portal_users'], $validated['portal_users_submitted']);
 
-        if ($changes === []) {
+        $changes = $this->changedFields($organization, $validated);
+
+        if ($changes === [] && ! $syncPortalUsers) {
             return redirect()
                 ->route('admin.organizations.show', $organization)
                 ->with('success', 'No changes were made.');
         }
 
         try {
-            $organization = $this->organizations->update($organization, $changes);
+            $portalUsersChanged = false;
+
+            $organization = DB::transaction(function () use ($organization, $changes, $syncPortalUsers, $portalUsers, &$portalUsersChanged): Organization {
+                if ($changes !== []) {
+                    $organization = $this->organizations->update($organization, $changes);
+                } elseif ($organization->status === OrganizationStatus::EXPIRED) {
+                    throw OrganizationActionException::invalidStatusTransition($organization->status, 'edited; use contract renewal');
+                }
+
+                if ($syncPortalUsers) {
+                    $portalUsersChanged = $this->portalUsers->sync($organization, $portalUsers);
+                }
+
+                return $organization;
+            });
         } catch (OrganizationActionException $e) {
             return back()->withInput()->withErrors(['organization' => $e->getMessage()]);
+        }
+
+        if ($changes === [] && ! $portalUsersChanged) {
+            return redirect()
+                ->route('admin.organizations.show', $organization)
+                ->with('success', 'No changes were made.');
         }
 
         return redirect()
@@ -226,6 +271,7 @@ class OrganizationController extends Controller
             'types' => OrganizationType::cases(),
             'packages' => Package::cases(),
             'timezones' => \DateTimeZone::listIdentifiers(),
+            'portalRoles' => OrganizationRole::administrativeRoles(),
         ];
     }
 

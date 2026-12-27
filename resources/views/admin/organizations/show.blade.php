@@ -157,6 +157,64 @@
     @endif
 </div>
 
+<div class="card" style="margin-top: 1.5rem;">
+    <div class="org-header">
+        <div>
+            <h3>Corporate Portal Logins</h3>
+            <p class="org-muted">Contacts with login access to the Corporate Portal for this organization only.</p>
+        </div>
+        <a href="{{ route('admin.organizations.edit', $organization) }}#portal-users" class="btn btn-secondary btn-sm">
+            <i class="fa-solid fa-user-pen"></i> Manage Logins
+        </a>
+    </div>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Contact</th>
+                    <th>Login Email</th>
+                    <th>Role</th>
+                    <th>Portal Status</th>
+                    <th>Last Login</th>
+                    <th>Added</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($portalUsers as $portalUser)
+                @php($statusValue = $portalUser['account_status']?->value)
+                <tr>
+                    <td><strong>{{ $portalUser['name'] ?: '—' }}</strong></td>
+                    <td><code class="org-code">{{ $portalUser['email'] }}</code></td>
+                    <td>
+                        <span class="org-cat-badge {{ $portalUser['role']->value === 'ORG_OWNER' ? 'org-cat-badge--org' : 'org-cat-badge--muted' }}">
+                            {{ $portalUser['role']->label() }}
+                        </span>
+                    </td>
+                    <td>
+                        @if($statusValue === 'disabled')
+                        <span class="org-cat-badge org-cat-badge--warn">Disabled</span>
+                        @elseif($statusValue === 'active')
+                        <span class="org-cat-badge org-cat-badge--public">Active</span>
+                        @else
+                        <span class="org-cat-badge org-cat-badge--muted">Pending setup</span>
+                        @endif
+                    </td>
+                    <td>{{ $portalUser['last_login_at']?->format('M d, Y H:i') ?? 'Never' }}</td>
+                    <td>{{ $portalUser['assigned_at']?->format('M d, Y') ?? '—' }}</td>
+                </tr>
+                @empty
+                <tr>
+                    <td colspan="6" class="org-empty">
+                        No Corporate Portal logins configured yet.
+                        <a href="{{ route('admin.organizations.edit', $organization) }}#portal-users">Add portal contacts</a>
+                    </td>
+                </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+
 <div class="org-grid-2">
     <div class="card">
         <div class="org-header">
