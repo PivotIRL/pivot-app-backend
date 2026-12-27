@@ -4,6 +4,7 @@ namespace App\Organization\Http\Requests;
 
 use App\Organization\Enums\OrganizationDomainStatus;
 use App\Organization\Http\Requests\Concerns\HasOrganizationValidationMessages;
+use App\Organization\Support\OrganizationDomainRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,7 +15,7 @@ class StoreOrganizationDomainRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if (is_string($this->input('domain'))) {
-            $this->merge(['domain' => strtolower(trim($this->input('domain')))]);
+            $this->merge(['domain' => OrganizationDomainRules::normalize($this->input('domain'))]);
         }
     }
 
@@ -30,7 +31,12 @@ class StoreOrganizationDomainRequest extends FormRequest
                 'required',
                 'string',
                 'max:253',
-                'regex:/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/',
+                'regex:'.OrganizationDomainRules::DOMAIN_REGEX,
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && OrganizationDomainRules::isPersonalDomain($value)) {
+                        $fail('Personal email providers cannot be used as an organization domain.');
+                    }
+                },
                 // Pending claims by other organizations do not block; only a verified domain is taken.
                 Rule::unique('organization_domains', 'domain')
                     ->where('organization_id', $this->route('organization')?->getKey()),

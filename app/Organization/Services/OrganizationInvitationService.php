@@ -13,8 +13,10 @@ use App\Organization\Mail\OrganizationInvitationMail;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationInvitation;
 use App\Organization\Models\OrganizationMembership;
+use App\Organization\Repositories\Contracts\OrganizationDomainRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationInvitationRepositoryInterface;
 use App\Organization\Repositories\Contracts\OrganizationMembershipRepositoryInterface;
+use App\Organization\Support\OrganizationDomainRules;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -37,6 +39,7 @@ class OrganizationInvitationService
     public function __construct(
         protected OrganizationInvitationRepositoryInterface $invitations,
         protected OrganizationMembershipRepositoryInterface $memberships,
+        protected OrganizationDomainRepositoryInterface $domains,
         protected AuditLogger $audit,
     ) {}
 
@@ -54,6 +57,14 @@ class OrganizationInvitationService
     {
         $email = Str::lower(trim($data['email']));
         $role = $data['role'] ?? OrganizationRole::ORG_MEMBER;
+
+        $verifiedDomains = $this->domains->listVerifiedFor($organization);
+        if ($verifiedDomains->isNotEmpty() && ! OrganizationDomainRules::emailMatchesVerifiedDomains($email, $verifiedDomains)) {
+            throw OrganizationActionException::emailDomainNotAllowed(
+                OrganizationDomainRules::mismatchMessage($verifiedDomains)
+            );
+        }
+
         $invitee = $this->invitations->findUserByEmail($email);
 
         match ($invitee ? $this->memberships->findFor($organization->id, $invitee->id)?->status : null) {

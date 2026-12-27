@@ -52,6 +52,11 @@ class OrganizationActionException extends HttpException
         return new self(409, 'Verify the domain before setting it as primary.');
     }
 
+    public static function emailDomainNotAllowed(string $message): self
+    {
+        return new self(422, $message);
+    }
+
     public static function codeAlreadyInactive(): self
     {
         return new self(409, 'This redemption code is already inactive.');

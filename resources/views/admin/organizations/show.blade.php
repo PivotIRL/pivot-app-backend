@@ -248,30 +248,104 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="domains">
         <div class="org-header">
-            <h3>Domains</h3>
+            <div>
+                <h3>Domains</h3>
+                <p class="org-muted">Verified domains (e.g. <code>digitrends.pk</code>, <code>digitrends.co</code>) restrict employee invitations and enable work-email onboarding.</p>
+            </div>
         </div>
+
+        <form method="POST" action="{{ route('admin.organizations.domains.store', $organization) }}" class="org-domain-form">
+            @csrf
+            <div class="org-domain-input-row">
+                <input type="text"
+                    name="domain"
+                    class="form-control"
+                    value="{{ old('domain') }}"
+                    placeholder="e.g. digitrends.pk, digitrends.co"
+                    autocomplete="off"
+                    required>
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="fa-solid fa-plus"></i> Add Domain
+                </button>
+            </div>
+            @error('domain')<small class="org-error" style="margin-bottom: .4rem;">{{ $message }}</small>@enderror
+            <div class="org-domain-options">
+                <label class="org-checkbox-inline">
+                    <input type="checkbox" name="verify_immediately" value="1" @checked(old('domain') !== null ? old('verify_immediately') : true)>
+                    <span>Verify immediately (Admin)</span>
+                </label>
+                <label class="org-checkbox-inline">
+                    <input type="checkbox" name="include_subdomains" value="1" @checked(old('include_subdomains'))>
+                    <span>Include subdomains</span>
+                </label>
+            </div>
+        </form>
+
         <div class="table-wrapper">
             <table class="data-table">
                 <thead>
                     <tr>
                         <th>Domain</th>
                         <th>Status</th>
+                        <th style="text-align: right;">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($organization->domains as $domain)
+                    @php($isVerified = $domain->status === \App\Organization\Enums\OrganizationDomainStatus::VERIFIED)
                     <tr>
                         <td>
-                            <strong>{{ $domain->domain }}</strong>
-                            @if($domain->is_primary)<span class="org-cell-sub">Primary</span>@endif
+                            <div style="display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;">
+                                <strong>{{ $domain->domain }}</strong>
+                                @if($domain->is_primary)
+                                <span class="org-cat-badge org-cat-badge--org">Primary</span>
+                                @endif
+                                @if($domain->include_subdomains)
+                                <span class="org-cat-badge org-cat-badge--muted">+ Subdomains</span>
+                                @endif
+                            </div>
+                            @if(! $isVerified && $domain->verification_token)
+                            <span class="org-cell-sub">TXT <code>_pivot-verification.{{ $domain->domain }}</code> → <code>{{ $domain->verification_token }}</code></span>
+                            @endif
                         </td>
-                        <td>@include('admin.organizations._status-badge', ['status' => $domain->status])</td>
+                        <td>
+                            @include('admin.organizations._status-badge', ['status' => $domain->status])
+                            @if($isVerified && $domain->verification_method)
+                            <span class="org-cell-sub">{{ str_replace('_', ' ', $domain->verification_method) }}</span>
+                            @endif
+                        </td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            <div class="org-domain-actions">
+                                @if(! $isVerified)
+                                <form method="POST" action="{{ route('admin.organizations.domains.verify', [$organization, $domain]) }}" style="display: inline;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-secondary btn-sm" title="Verify domain manually">
+                                        <i class="fa-solid fa-check"></i> Verify
+                                    </button>
+                                </form>
+                                @elseif(! $domain->is_primary)
+                                <form method="POST" action="{{ route('admin.organizations.domains.primary', [$organization, $domain]) }}" style="display: inline;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-secondary btn-sm" title="Set as primary domain">
+                                        Set Primary
+                                    </button>
+                                </form>
+                                @endif
+                                <form method="POST" action="{{ route('admin.organizations.domains.destroy', [$organization, $domain]) }}" style="display: inline;" onsubmit="return confirm('Remove domain {{ $domain->domain }}? New users with this domain will no longer match this organization.');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-danger btn-sm" title="Remove domain">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="2" class="org-empty">No domains.</td>
+                        <td colspan="3" class="org-empty">No domains configured yet. Add one above (for example <code>digitrends.pk</code>, <code>digitrends.co</code>).</td>
                     </tr>
                     @endforelse
                 </tbody>

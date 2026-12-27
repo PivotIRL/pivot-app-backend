@@ -8,16 +8,20 @@ use App\Http\Requests\Admin\UpdateAdminOrganizationRequest;
 use App\Models\Hobby;
 use App\Organization\Enums\MembershipStatus;
 use App\Organization\Enums\OrganizationCategoryScope;
+use App\Organization\Enums\OrganizationDomainStatus;
 use App\Organization\Enums\OrganizationRole;
 use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Enums\OrganizationType;
 use App\Organization\Enums\Package;
 use App\Organization\Exceptions\OrganizationActionException;
 use App\Organization\Models\Organization;
+use App\Organization\Models\OrganizationDomain;
 use App\Organization\Services\AdminOrganizationPortalUserService;
 use App\Organization\Services\OrganizationCategoryService;
 use App\Organization\Services\OrganizationControlService;
+use App\Organization\Services\OrganizationDomainService;
 use App\Organization\Services\OrganizationService;
+use App\Organization\Support\OrganizationDomainRules;
 use BackedEnum;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +42,7 @@ class OrganizationController extends Controller
         protected OrganizationControlService $control,
         protected OrganizationCategoryService $organizationCategories,
         protected AdminOrganizationPortalUserService $portalUsers,
+        protected OrganizationDomainService $domains,
     ) {}
 
     public function index(Request $request): View
@@ -79,13 +84,37 @@ class OrganizationController extends Controller
     {
         $validated = $request->validated();
         $portalUsers = $validated['portal_users'] ?? [];
-        unset($validated['portal_users']);
+        $initialDomains = $request->parsedInitialDomains();
+        $includeSubdomains = $request->boolean('initial_domains_include_subdomains');
+        $verifyDomains = $request->has('initial_domains_verify')
+            ? $request->boolean('initial_domains_verify')
+            : true;
+        unset(
+            $validated['portal_users'],
+            $validated['initial_domains'],
+            $validated['initial_domains_include_subdomains'],
+            $validated['initial_domains_verify'],
+        );
 
         try {
             // No User actor: the audit log records the signed-in admin (actor_type "admin").
-            $organization = DB::transaction(function () use ($validated, $portalUsers): Organization {
+            $organization = DB::transaction(function () use ($validated, $portalUsers, $initialDomains, $includeSubdomains, $verifyDomains): Organization {
                 $organization = $this->organizations->create($validated);
                 $this->portalUsers->sync($organization, $portalUsers);
+
+                foreach ($initialDomains as $index => $domainName) {
+                    $created = $this->domains->add($organization, [
+                        'domain' => $domainName,
+                        'include_subdomains' => $includeSubdomains,
+                    ]);
+
+                    if ($verifyDomains) {
+                        $created = $this->domains->verifyManually($created);
+                        if ($index === 0) {
+                            $this->domains->makePrimary($created);
+                        }
+                    }
+                }
 
                 return $organization;
             });
@@ -183,6 +212,133 @@ class OrganizationController extends Controller
         return redirect()
             ->route('admin.organizations.show', $organization)
             ->with('success', "Focus session challenge categories updated for \"{$organization->name}\".");
+    }
+
+    public function storeDomain(Request $request, Organization $organization): RedirectResponse
+    {
+        $rawInput = (string) $request->input('domain', '');
+        $parts = preg_split('/[\s,;]+/', $rawInput, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $domains = array_values(array_unique(array_map(
+            static fn (string $part): string => OrganizationDomainRules::normalize($part),
+            $parts,
+        )));
+
+        if ($domains === []) {
+            return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+                ->withInput()
+                ->withErrors(['domain' => 'Enter at least one domain, for example digitrends.pk or digitrends.co.']);
+        }
+
+        $existingOnOrg = $organization->domains()->pluck('domain')->all();
+
+        foreach ($domains as $domainName) {
+            if (! OrganizationDomainRules::isValidFormat($domainName)) {
+                return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+                    ->withInput()
+                    ->withErrors(['domain' => "Invalid domain format: \"{$domainName}\". Enter hostnames like digitrends.pk or digitrends.co."]);
+            }
+
+            if (OrganizationDomainRules::isPersonalDomain($domainName)) {
+                return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+                    ->withInput()
+                    ->withErrors(['domain' => "Personal email providers cannot be used as an organization domain (\"{$domainName}\")."]);
+            }
+
+            if (in_array($domainName, $existingOnOrg, true)) {
+                return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+                    ->withInput()
+                    ->withErrors(['domain' => "The domain \"{$domainName}\" is already added to this organization."]);
+            }
+
+            $verifiedElsewhere = OrganizationDomain::query()
+                ->where('domain', $domainName)
+                ->where('organization_id', '!=', $organization->id)
+                ->where('status', OrganizationDomainStatus::VERIFIED)
+                ->exists();
+
+            if ($verifiedElsewhere) {
+                return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+                    ->withInput()
+                    ->withErrors(['domain' => "The domain \"{$domainName}\" is already verified by another organization."]);
+            }
+        }
+
+        $includeSubdomains = $request->boolean('include_subdomains');
+        $verifyImmediately = $request->boolean('verify_immediately');
+
+        try {
+            DB::transaction(function () use ($organization, $domains, $includeSubdomains, $verifyImmediately): void {
+                $hasPrimary = $organization->domains()->where('is_primary', true)->exists();
+
+                foreach ($domains as $domainName) {
+                    $created = $this->domains->add($organization, [
+                        'domain' => $domainName,
+                        'include_subdomains' => $includeSubdomains,
+                    ]);
+
+                    if ($verifyImmediately) {
+                        $created = $this->domains->verifyManually($created);
+                        if (! $hasPrimary) {
+                            $this->domains->makePrimary($created);
+                            $hasPrimary = true;
+                        }
+                    }
+                }
+            });
+        } catch (OrganizationActionException $e) {
+            return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+                ->withInput()
+                ->withErrors(['domain' => $e->getMessage()]);
+        }
+
+        $label = count($domains) === 1
+            ? "Domain \"{$domains[0]}\" added"
+            : count($domains).' domains added';
+
+        return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+            ->with('success', $label.($verifyImmediately ? ' and verified.' : ' (pending verification).'));
+    }
+
+    public function verifyDomain(Organization $organization, OrganizationDomain $domain): RedirectResponse
+    {
+        try {
+            DB::transaction(function () use ($organization, $domain): void {
+                $hasPrimary = $organization->domains()->where('is_primary', true)->exists();
+                $verified = $this->domains->verifyManually($domain);
+
+                if (! $hasPrimary) {
+                    $this->domains->makePrimary($verified);
+                }
+            });
+        } catch (OrganizationActionException $e) {
+            return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+                ->withErrors(['domain' => $e->getMessage()]);
+        }
+
+        return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+            ->with('success', "Domain \"{$domain->domain}\" verified.");
+    }
+
+    public function makePrimaryDomain(Organization $organization, OrganizationDomain $domain): RedirectResponse
+    {
+        try {
+            $this->domains->makePrimary($domain);
+        } catch (OrganizationActionException $e) {
+            return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+                ->withErrors(['domain' => $e->getMessage()]);
+        }
+
+        return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+            ->with('success', "Domain \"{$domain->domain}\" set as primary.");
+    }
+
+    public function destroyDomain(Organization $organization, OrganizationDomain $domain): RedirectResponse
+    {
+        $domainName = $domain->domain;
+        $this->domains->remove($domain);
+
+        return redirect()->to(route('admin.organizations.show', $organization).'#domains')
+            ->with('success', "Domain \"{$domainName}\" removed.");
     }
 
     public function edit(Organization $organization): View

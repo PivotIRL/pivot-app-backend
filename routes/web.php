@@ -100,6 +100,21 @@ Route::prefix('dashboard')->name('admin.')->group(function () {
             Route::put('organizations/{organization}/focus-categories', [AdminOrganizationController::class, 'updateFocusCategories'])
                 ->where(['organization' => '[0-9]{1,19}'])
                 ->name('organizations.focus-categories.update');
+            Route::post('organizations/{organization}/domains', [AdminOrganizationController::class, 'storeDomain'])
+                ->where(['organization' => '[0-9]{1,19}'])
+                ->name('organizations.domains.store');
+            Route::post('organizations/{organization}/domains/{domain}/verify', [AdminOrganizationController::class, 'verifyDomain'])
+                ->where(['organization' => '[0-9]{1,19}', 'domain' => '[0-9]{1,19}'])
+                ->scopeBindings()
+                ->name('organizations.domains.verify');
+            Route::post('organizations/{organization}/domains/{domain}/primary', [AdminOrganizationController::class, 'makePrimaryDomain'])
+                ->where(['organization' => '[0-9]{1,19}', 'domain' => '[0-9]{1,19}'])
+                ->scopeBindings()
+                ->name('organizations.domains.primary');
+            Route::delete('organizations/{organization}/domains/{domain}', [AdminOrganizationController::class, 'destroyDomain'])
+                ->where(['organization' => '[0-9]{1,19}', 'domain' => '[0-9]{1,19}'])
+                ->scopeBindings()
+                ->name('organizations.domains.destroy');
             Route::resource('organizations', AdminOrganizationController::class)
                 ->where(['organization' => '[0-9]{1,19}']);
         });

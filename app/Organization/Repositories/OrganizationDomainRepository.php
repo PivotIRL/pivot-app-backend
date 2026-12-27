@@ -16,6 +16,15 @@ class OrganizationDomainRepository implements OrganizationDomainRepositoryInterf
         return $organization->domains()->orderByDesc('is_primary')->orderBy('domain')->get();
     }
 
+    public function listVerifiedFor(Organization $organization): Collection
+    {
+        return $organization->domains()
+            ->where('status', OrganizationDomainStatus::VERIFIED)
+            ->orderByDesc('is_primary')
+            ->orderBy('domain')
+            ->get();
+    }
+
     public function create(Organization $organization, array $data): OrganizationDomain
     {
         return $organization->domains()->create($data);

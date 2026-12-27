@@ -190,6 +190,38 @@
     <button type="button" class="btn btn-secondary btn-sm" onclick="addEntitlementRow()"><i class="fa-solid fa-plus"></i> Add entitlement</button>
 </div>
 
+@if(! $organization->exists)
+<div style="margin-top: 1.5rem;">
+    <h4 class="org-section-title" style="margin-top: 0;">Email Domains <span style="color: var(--text-muted); font-weight: 400; font-size: .8rem;">(optional)</span></h4>
+    <p class="org-muted" style="margin-bottom: .75rem;">
+        Configure allowed work email domains (comma or space separated, e.g. <code>digitrends.pk, digitrends.co</code>). When verified, employee invitations and work-email sign-ups are validated against these domains.
+    </p>
+    <div class="form-group">
+        <label class="form-label" for="org-initial-domains">Domains</label>
+        <input type="text"
+            id="org-initial-domains"
+            name="initial_domains"
+            class="form-control"
+            value="{{ old('initial_domains') }}"
+            placeholder="digitrends.pk, digitrends.co"
+            autocomplete="off">
+        @error('initial_domains')<small class="org-error">{{ $message }}</small>@enderror
+    </div>
+    <div class="org-domain-options" style="margin-top: .5rem;">
+        <label class="org-checkbox-inline">
+            <input type="hidden" name="initial_domains_verify" value="0">
+            <input type="checkbox" name="initial_domains_verify" value="1" @checked(old('initial_domains_verify', '1') == '1')>
+            <span>Verify immediately (Admin)</span>
+        </label>
+        <label class="org-checkbox-inline">
+            <input type="hidden" name="initial_domains_include_subdomains" value="0">
+            <input type="checkbox" name="initial_domains_include_subdomains" value="1" @checked(old('initial_domains_include_subdomains') == '1')>
+            <span>Include subdomains (e.g. team.digitrends.pk)</span>
+        </label>
+    </div>
+</div>
+@endif
+
 <div id="portal-users" style="margin-top: 1.5rem;">
     <input type="hidden" name="portal_users_submitted" value="1">
     <div class="org-portal-header">

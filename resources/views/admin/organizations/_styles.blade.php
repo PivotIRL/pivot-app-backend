@@ -162,6 +162,39 @@
         margin-top: .25rem
     }
 
+    .org-domain-form {
+        margin-bottom: 1rem;
+        padding: .875rem;
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: var(--radius-md, 10px);
+        background: var(--bg-main, #f8fafc)
+    }
+
+    .org-domain-input-row {
+        display: flex;
+        gap: .5rem;
+        align-items: stretch
+    }
+
+    .org-domain-input-row .form-control {
+        flex: 1;
+        min-width: 0
+    }
+
+    .org-domain-options {
+        display: flex;
+        gap: 1.25rem;
+        flex-wrap: wrap;
+        margin-top: .6rem
+    }
+
+    .org-domain-actions {
+        display: inline-flex;
+        gap: .35rem;
+        align-items: center;
+        justify-content: flex-end
+    }
+
     .org-details {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));

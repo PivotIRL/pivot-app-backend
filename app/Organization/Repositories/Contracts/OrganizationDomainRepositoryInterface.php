@@ -11,6 +11,9 @@ interface OrganizationDomainRepositoryInterface
     /** @return Collection<int, OrganizationDomain> */
     public function listFor(Organization $organization): Collection;
 
+    /** @return Collection<int, OrganizationDomain> */
+    public function listVerifiedFor(Organization $organization): Collection;
+
     public function create(Organization $organization, array $data): OrganizationDomain;
 
     public function makePrimary(OrganizationDomain $domain): OrganizationDomain;
