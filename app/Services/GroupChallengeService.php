@@ -660,6 +660,11 @@ class GroupChallengeService
         $account = $user instanceof User ? $user : User::find($user->id);
         if (! $account) throw new GroupChallengeException('Account not found.', 404);
 
+        $allowedHobbyIds = app(\App\Organization\Services\OrganizationCategoryService::class)->allowedHobbyIdsForUser($account);
+        if (! in_array((int) $activity->hobby_id, $allowedHobbyIds, true)) {
+            throw new GroupChallengeException('Your current membership does not allow this challenge.', 403);
+        }
+
         $snapshot = $this->membershipAccess->snapshot($account);
         $allowedCategories = $snapshot['effective_package'] !== null && $snapshot['limits']['category_count'] !== null
             ? (count($snapshot['selected_category_ids']) === $snapshot['limits']['category_count'] ? $snapshot['selected_category_ids'] : [])

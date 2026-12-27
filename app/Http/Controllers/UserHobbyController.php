@@ -8,13 +8,16 @@ use App\Models\Hobby;
 use App\Http\Requests\UserHobbyRequest;
 use App\Http\Resources\HobbyResource;
 use App\Models\Users;
+use App\Organization\Services\OrganizationCategoryService;
 use App\Services\UserHobbyService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class UserHobbyController extends Controller
 {
     public function __construct(
-        protected UserHobbyService $userHobbyService
+        protected UserHobbyService $userHobbyService,
+        protected OrganizationCategoryService $organizationCategories,
     ) {}
 
     public function store(UserHobbyRequest $request)
@@ -22,10 +25,15 @@ class UserHobbyController extends Controller
         /** @var Users $user */
         $user = $request->user();
 
-        $this->userHobbyService->selectHobbies(
-            $user,
-            $request->validated()['hobby_ids']
-        );
+        $hobbyIds = array_values(array_unique(array_map('intval', $request->validated()['hobby_ids'])));
+        $allowedIds = $this->organizationCategories->allowedHobbyIdsForUser($user);
+        if (array_diff($hobbyIds, $allowedIds) !== []) {
+            throw ValidationException::withMessages([
+                'hobby_ids' => ['One or more selected categories are not available for your account.'],
+            ]);
+        }
+
+        $this->userHobbyService->selectHobbies($user, $hobbyIds);
 
         return response()->json([
             'message' => 'Hobbies saved successfully'

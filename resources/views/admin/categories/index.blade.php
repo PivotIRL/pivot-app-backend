@@ -49,6 +49,32 @@
     .category-switch[aria-checked="true"] .category-switch__track { background: #249d76; }
     .category-switch[aria-checked="true"] .category-switch__thumb { transform: translateX(18px); }
     .category-switch[aria-checked="true"] .category-switch__thumb svg { opacity: 1; }
+    .visibility-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 34px;
+        padding: 4px 12px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        font: inherit;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: opacity 150ms ease, transform 150ms ease;
+    }
+    .visibility-pill:hover { opacity: 0.88; }
+    .visibility-pill--public {
+        background: rgba(36, 157, 118, 0.12);
+        color: #16805c;
+        border-color: rgba(36, 157, 118, 0.28);
+    }
+    .visibility-pill--org {
+        background: rgba(99, 102, 241, 0.12);
+        color: #4338ca;
+        border-color: rgba(99, 102, 241, 0.28);
+    }
     @media (prefers-reduced-motion: reduce) {
         .category-switch__track, .category-switch__thumb { transition: none; }
     }
@@ -85,8 +111,13 @@
             <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 0.875rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none;"></i>
             <input type="text" name="search" value="{{ request('search') }}" placeholder="Search category name..." class="form-control" style="padding-left: 2.375rem;" oninput="debouncedSubmit(this, 450)">
         </div>
-        @if(request('search'))
-            <a href="{{ route('admin.categories.index') }}" class="btn btn-secondary btn-sm" title="Clear Search" style="height: 38px; padding: 0 0.875rem; display: inline-flex; align-items: center;">
+        <select name="visibility" class="form-control" style="width: auto; min-width: 190px;" onchange="this.form.submit()">
+            <option value="">All visibility</option>
+            <option value="public" @selected(request('visibility') === 'public')>Public (App &amp; Orgs)</option>
+            <option value="organization_only" @selected(request('visibility') === 'organization_only')>Organization Only</option>
+        </select>
+        @if(request('search') || request('visibility'))
+            <a href="{{ route('admin.categories.index') }}" class="btn btn-secondary btn-sm" title="Clear Filters" style="height: 38px; padding: 0 0.875rem; display: inline-flex; align-items: center;">
                 <i class="fa-solid fa-xmark"></i> Clear
             </a>
         @endif
@@ -100,6 +131,7 @@
                     <th>Category</th>
                     <th>Image</th>
                     <th>Activities</th>
+                    <th>Visibility</th>
                     <th>Active</th>
                     <th style="text-align: right;">Actions</th>
                 </tr>
@@ -120,6 +152,18 @@
                     </td>
                     <td>
                         <span class="badge badge-info">{{ $category->activities_count }} Activities</span>
+                    </td>
+                    <td>
+                        @php($isOrgOnly = $category->isOrganizationOnly())
+                        <form method="POST" action="{{ route('admin.categories.visibility', $category->id) }}">
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="visibility" value="{{ $isOrgOnly ? 'public' : 'organization_only' }}">
+                            <button type="submit" class="visibility-pill {{ $isOrgOnly ? 'visibility-pill--org' : 'visibility-pill--public' }}" title="Click to switch visibility">
+                                <i class="fa-solid {{ $isOrgOnly ? 'fa-building' : 'fa-globe' }}"></i>
+                                <span>{{ $isOrgOnly ? 'Organization Only' : 'Public' }}</span>
+                            </button>
+                        </form>
                     </td>
                     <td>
                         <form method="POST" action="{{ route('admin.categories.active', $category->id) }}">
@@ -152,7 +196,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-muted);">No categories found.</td>
+                    <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-muted);">No categories found.</td>
                 </tr>
                 @endforelse
             </tbody>
@@ -177,6 +221,14 @@
                 <div class="form-group">
                     <label class="form-label">Category Name *</label>
                     <input type="text" name="name" class="form-control" placeholder="e.g. Micro-Movement" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="create-visibility">Visibility *</label>
+                    <select name="visibility" id="create-visibility" class="form-control" required>
+                        <option value="public" selected>Public (Public App &amp; Organizations)</option>
+                        <option value="organization_only">Organization Only (Hidden from Public App)</option>
+                    </select>
+                    <small style="color: var(--text-muted);">Organization Only categories never appear in the public app and only show to organizations they are assigned to.</small>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="create-category-image">Category image</label>
@@ -207,6 +259,14 @@
                 <div class="form-group">
                     <label class="form-label">Category Name *</label>
                     <input type="text" name="name" id="edit-name" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit-visibility">Visibility *</label>
+                    <select name="visibility" id="edit-visibility" class="form-control" required>
+                        <option value="public">Public (Public App &amp; Organizations)</option>
+                        <option value="organization_only">Organization Only (Hidden from Public App)</option>
+                    </select>
+                    <small style="color: var(--text-muted);">Organization Only categories never appear in the public app and only show to organizations they are assigned to.</small>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="edit-category-image">Category image</label>
@@ -260,6 +320,7 @@
         document.getElementById('edit-category-form').action = updateUrl;
 
         document.getElementById('edit-name').value = category.name ?? '';
+        document.getElementById('edit-visibility').value = category.visibility ?? 'public';
 
         document.getElementById('edit-category-image').value = '';
         const preview = document.getElementById('edit-image-preview');

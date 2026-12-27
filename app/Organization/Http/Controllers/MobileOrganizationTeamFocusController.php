@@ -100,9 +100,9 @@ class MobileOrganizationTeamFocusController extends Controller
 
     public function activities(Request $request): JsonResponse
     {
-        $this->requireActiveOrganization($request);
+        $organization = $this->requireActiveOrganization($request);
 
-        $paginator = $this->focusSessions->browseFocusActivities($request->query());
+        $paginator = $this->focusSessions->browseFocusActivities($organization, $request->query());
 
         return response()->json([
             'data' => ActivityResource::collection($paginator->items())->resolve($request),

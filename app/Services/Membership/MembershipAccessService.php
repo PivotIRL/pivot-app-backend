@@ -5,6 +5,7 @@ namespace App\Services\Membership;
 use App\Models\Hobby;
 use App\Models\User;
 use App\Models\Users;
+use App\Organization\Services\OrganizationCategoryService;
 use App\Organization\Services\OrganizationEntitlementResolver;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -74,6 +75,8 @@ class MembershipAccessService
             hasActivePersonalSubscription: $hasActivePersonalSubscription,
         );
 
+        $allowedHobbyIds = app(OrganizationCategoryService::class)->allowedHobbyIdsForUser($user);
+
         if ($orgAccess !== null) {
             $selected = $orgAccess['effective_package'];
             $effective = $orgAccess['effective_package'];
@@ -84,12 +87,15 @@ class MembershipAccessService
             $trialEnds = null;
             $accessEnds = $orgAccess['access_ends_at'];
             $limits = $orgAccess['limits'];
+            if ($limits['category_count'] !== null && count($allowedHobbyIds) <= $limits['category_count']) {
+                $limits['category_count'] = null;
+            }
             $organizationPayload = $orgAccess['organization'];
         } else {
             $limits = $effective === null ? config('membership.legacy_free_limits') : $plans[$effective]['limits'];
             if ($legacyAll && $effective !== null) $limits['category_count'] = null;
         }
-        $categoryIds = $this->selectedCategoryIds($user, $limits['category_count']);
+        $categoryIds = $this->selectedCategoryIds($user, $limits['category_count'], $allowedHobbyIds);
 
         $ack = DB::table('membership_announcement_acknowledgements')
             ->where('user_id', $user->id)->where('version', self::ANNOUNCEMENT_VERSION)->exists();
@@ -118,36 +124,68 @@ class MembershipAccessService
         ];
     }
 
-    /** Reuse onboarding choices when no separate membership selection exists. */
-    public function selectedCategoryIds(User|Users $user, ?int $count = null): array
+    /**
+     * Reuse onboarding choices when no separate membership selection exists.
+     *
+     * @param  list<int>|null  $allowedHobbyIds  When provided, restricts selections to visible/assigned categories.
+     */
+    public function selectedCategoryIds(User|Users $user, ?int $count = null, ?array $allowedHobbyIds = null): array
     {
         $selected = DB::table('membership_categories')->where('user_id', $user->id)
             ->orderBy('hobby_id')->pluck('hobby_id')->map(fn ($id) => (string) $id)->all();
+
+        if ($allowedHobbyIds !== null) {
+            $allowedStrings = array_map('strval', $allowedHobbyIds);
+            $selected = array_values(array_intersect($selected, $allowedStrings));
+        }
+
         if ($selected !== []) return $selected;
 
         // Keep Micro-Movement and choose the configured number of
         // remaining categories deterministically from the user's onboarding choices.
-        $query = $user->hobbies()->orderByRaw("CASE WHEN LOWER(name) = 'micro-movement' THEN 0 ELSE 1 END")
+        $query = $user->hobbies();
+        if ($allowedHobbyIds !== null) {
+            $query->whereIn('hobbies.id', $allowedHobbyIds ?: [-1]);
+        }
+        $query->orderByRaw("CASE WHEN LOWER(name) = 'micro-movement' THEN 0 ELSE 1 END")
             ->orderBy('hobbies.id');
         if ($count !== null) $query->limit($count);
-        return $query->pluck('hobbies.id')
+
+        $onboarding = $query->pluck('hobbies.id')
             ->map(fn ($id) => (string) $id)->all();
+
+        if ($onboarding !== [] || $allowedHobbyIds === null) {
+            return $onboarding;
+        }
+
+        $fallback = $count !== null ? array_slice($allowedHobbyIds, 0, $count) : $allowedHobbyIds;
+
+        return array_map('strval', $fallback);
     }
 
     public function categories(User|Users $user): array
     {
-        $mandatoryId = Hobby::query()->where('active', true)->whereRaw('LOWER(name) = ?', ['micro-movement'])->value('id');
+        $allowedHobbyIds = app(OrganizationCategoryService::class)->allowedHobbyIdsForUser($user);
+        $mandatoryId = Hobby::query()
+            ->whereIn('id', $allowedHobbyIds ?: [-1])
+            ->where('active', true)
+            ->whereRaw('LOWER(name) = ?', ['micro-movement'])
+            ->value('id');
 
         return [
             'policy_version' => 1,
             'can_update' => true,
-            'categories' => Hobby::query()->orderBy('id')->get(['id', 'name', 'active', 'image_path'])->map(fn (Hobby $hobby) => [
-                'id' => (string) $hobby->id,
-                'name' => $hobby->name,
-                'active' => $hobby->active,
-                'image_url' => $hobby->image_url,
-                'mandatory' => $mandatoryId !== null && (int) $mandatoryId === (int) $hobby->id,
-            ])->all(),
+            'categories' => Hobby::query()
+                ->whereIn('id', $allowedHobbyIds ?: [-1])
+                ->orderBy('id')
+                ->get(['id', 'name', 'active', 'image_path'])
+                ->map(fn (Hobby $hobby) => [
+                    'id' => (string) $hobby->id,
+                    'name' => $hobby->name,
+                    'active' => $hobby->active,
+                    'image_url' => $hobby->image_url,
+                    'mandatory' => $mandatoryId !== null && (int) $mandatoryId === (int) $hobby->id,
+                ])->all(),
         ];
     }
 }

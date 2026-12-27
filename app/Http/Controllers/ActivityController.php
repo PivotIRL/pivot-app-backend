@@ -8,6 +8,7 @@ use App\Http\Requests\ActivityFilterRequest;
 use App\Http\Resources\ActivityResource;
 use App\Services\ActivityService;
 use App\Http\Requests\ActivitySearchRequest;
+use App\Organization\Services\OrganizationCategoryService;
 use Illuminate\Http\Request;
 use App\Services\Membership\MembershipAccessService;
 
@@ -32,8 +33,13 @@ class ActivityController extends Controller
         ]);
     }
 
-    public function show(Request $request, Activity $activity, MembershipAccessService $membership)
+    public function show(Request $request, Activity $activity, MembershipAccessService $membership, OrganizationCategoryService $organizationCategories)
     {
+        $allowedHobbyIds = $organizationCategories->allowedHobbyIdsForUser($request->user());
+        if (! in_array((int) $activity->hobby_id, $allowedHobbyIds, true)) {
+            abort(404);
+        }
+
         $snapshot = $membership->snapshot($request->user());
         $allowedCategories = $snapshot['effective_package'] !== null && $snapshot['limits']['category_count'] !== null
             ? (count($snapshot['selected_category_ids']) === $snapshot['limits']['category_count'] ? $snapshot['selected_category_ids'] : [])

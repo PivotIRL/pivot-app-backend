@@ -7,6 +7,7 @@ use App\Models\Hobby;
 use App\Http\Requests\Admin\CategoryRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class CategoryController extends Controller
 {
@@ -19,7 +20,11 @@ class CategoryController extends Controller
             $query->whereRaw('LOWER(name) LIKE ?', ["%{$search}%"]);
         }
 
-        $categories = $query->orderBy('created_at', 'desc')->paginate(10);
+        if ($request->filled('visibility') && in_array($request->visibility, Hobby::VISIBILITIES, true)) {
+            $query->where('visibility', $request->visibility);
+        }
+
+        $categories = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
 
         return view('admin.categories.index', compact('categories'));
     }
@@ -27,6 +32,7 @@ class CategoryController extends Controller
     public function store(CategoryRequest $request)
     {
         $data = $request->safe()->except('image');
+        $data['visibility'] = $data['visibility'] ?? Hobby::VISIBILITY_PUBLIC;
         $path = $this->storeImage($request);
         if ($path) $data['image_path'] = $path;
         try {
@@ -77,6 +83,16 @@ class CategoryController extends Controller
         $data = $request->validate(['active' => 'required|boolean']);
         Hobby::findOrFail($id)->update($data);
         return back()->with('success', 'Category status updated successfully.');
+    }
+
+    public function updateVisibility(Request $request, $id)
+    {
+        $data = $request->validate([
+            'visibility' => ['required', 'string', Rule::in(Hobby::VISIBILITIES)],
+        ]);
+        Hobby::findOrFail($id)->update($data);
+
+        return back()->with('success', 'Category visibility updated successfully.');
     }
 
     public function destroy($id)

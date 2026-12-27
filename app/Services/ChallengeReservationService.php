@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Activity;
 use App\Models\ChallengePacksWebhook;
 use App\Models\User;
+use App\Organization\Services\OrganizationCategoryService;
 use App\Services\Membership\MembershipAccessService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -246,6 +247,11 @@ class ChallengeReservationService
     private function assertChallengeAccess(User $user, int $challengeId): void
     {
         $activity = Activity::query()->findOrFail($challengeId);
+        $allowedHobbyIds = app(OrganizationCategoryService::class)->allowedHobbyIdsForUser($user);
+        if (! in_array((int) $activity->hobby_id, $allowedHobbyIds, true)) {
+            abort(403, 'Current membership does not allow this challenge.');
+        }
+
         $snapshot = $this->membershipAccess->snapshot($user);
         $allowedCategories = $snapshot['effective_package'] !== null && $snapshot['limits']['category_count'] !== null
             ? (count($snapshot['selected_category_ids']) === $snapshot['limits']['category_count'] ? $snapshot['selected_category_ids'] : [])

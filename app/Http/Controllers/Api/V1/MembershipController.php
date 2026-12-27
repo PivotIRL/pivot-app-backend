@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Hobby;
 use App\Models\User;
 use App\Models\Users;
+use App\Organization\Services\OrganizationCategoryService;
 use App\Services\Membership\MembershipAccessService;
 use App\Services\Membership\MembershipProductCatalog;
 use App\Services\Membership\MembershipReconciliationService;
@@ -136,8 +137,13 @@ class MembershipController extends Controller
         $count = $snapshot['limits']['category_count'];
         $data = $request->validate(['category_ids' => 'required|array|min:1'.($count === null ? '' : '|size:'.$count), 'category_ids.*' => 'required|string|distinct']);
         $ids = array_map('intval', $data['category_ids']);
-        $known = Hobby::query()->where('active', true)->whereIn('id', $ids)->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $mandatory = Hobby::query()->where('active', true)->whereRaw('LOWER(name) = ?', ['micro-movement'])->value('id');
+        $allowedIds = app(OrganizationCategoryService::class)->allowedHobbyIdsForUser($user);
+        $known = array_values(array_intersect($ids, $allowedIds));
+        $mandatory = Hobby::query()
+            ->whereIn('id', $allowedIds ?: [-1])
+            ->where('active', true)
+            ->whereRaw('LOWER(name) = ?', ['micro-movement'])
+            ->value('id');
         if (count($known) !== count($ids) || ($mandatory && ! in_array((int) $mandatory, $ids, true))) {
             throw ValidationException::withMessages(['category_ids' => 'Choose the required number of known categories and include Micro-Movement.']);
         }

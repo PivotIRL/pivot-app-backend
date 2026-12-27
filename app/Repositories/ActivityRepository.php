@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\Activity;
+use App\Organization\Services\OrganizationCategoryService;
 use App\Repositories\Contracts\ActivityRepositoryInterface;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -33,6 +34,7 @@ class ActivityRepository implements ActivityRepositoryInterface
 
         $package = $user ? app(MembershipAccessService::class)->snapshot($user)['effective_package'] : null;
 
+        $this->scopeAllowedCategories($query, $user);
         $this->scopeMembershipCategories($query, $user, $package);
 
         if (!empty($filters['mood_match'])) {
@@ -116,6 +118,7 @@ class ActivityRepository implements ActivityRepositoryInterface
 
         $package = $user ? app(MembershipAccessService::class)->snapshot($user)['effective_package'] : null;
         if ($package === null) $query->where('tier', '1');
+        $this->scopeAllowedCategories($query, $user);
         $this->scopeMembershipCategories($query, $user, $package);
 
         $activities = $query->paginate($perPage)->getCollection();
@@ -131,6 +134,7 @@ class ActivityRepository implements ActivityRepositoryInterface
 
 
         if ($package === null) $query->where('tier', '1');
+        $this->scopeAllowedCategories($query, $user);
         $this->scopeMembershipCategories($query, $user, $package);
 
         $activities = $query->paginate($perPage)->getCollection();
@@ -141,17 +145,25 @@ class ActivityRepository implements ActivityRepositoryInterface
     public function getActivitiesPerCategoryAndTier($user, bool $excludeMicroMovement = true, array $filters = [], int $perPage = 50): LengthAwarePaginator 
     {
         $user->loadMissing('hobbies');
-        $package = app(MembershipAccessService::class)->snapshot($user)['effective_package'];
-
-
+        $allowedIds = app(OrganizationCategoryService::class)->allowedHobbyIdsForUser($user);
         $access = app(MembershipAccessService::class)->snapshot($user);
+        $package = $access['effective_package'];
         $count = $access['limits']['category_count'];
         $selectedIds = $count === null || count($access['selected_category_ids']) === $count ? $access['selected_category_ids'] : [];
-        $hobbies = $package !== null && $count === null
-            ? \App\Models\Hobby::query()->get()
-            : ($package !== null
-                ? \App\Models\Hobby::query()->whereIn('id', $selectedIds)->get()
-                : ($user->hobbies->isEmpty() ? \App\Models\Hobby::query()->get() : $user->hobbies));
+
+        $allowedHobbies = \App\Models\Hobby::query()
+            ->whereIn('id', $allowedIds ?: [-1])
+            ->get();
+
+        if ($package !== null && $count === null) {
+            $hobbies = $allowedHobbies;
+        } elseif ($package !== null) {
+            $selectedIntIds = array_map('intval', $selectedIds);
+            $hobbies = $allowedHobbies->filter(fn ($hobby) => in_array((int) $hobby->id, $selectedIntIds, true))->values();
+        } else {
+            $userAllowed = $user->hobbies->filter(fn ($hobby) => in_array((int) $hobby->id, $allowedIds, true))->values();
+            $hobbies = $userAllowed->isEmpty() ? $allowedHobbies : $userAllowed;
+        }
         if ($excludeMicroMovement) {
             $hobbies = $hobbies->filter(function ($hobby) {
                 return strtolower(trim($hobby->name)) !== 'micro-movement';
@@ -269,6 +281,7 @@ class ActivityRepository implements ActivityRepositoryInterface
 
         if ($package === null) $query->where('tier', '1');
 
+        $this->scopeAllowedCategories($query, $user);
         $this->scopeMembershipCategories($query, $user, $package);
 
         if (!empty($filters['hobby_ids'])) {
@@ -291,6 +304,12 @@ class ActivityRepository implements ActivityRepositoryInterface
         $perPage = !empty($filters['per_page']) ? (int) $filters['per_page'] : 50;
 
         return $query->paginate($perPage);
+    }
+
+    private function scopeAllowedCategories(Builder $query, $user): void
+    {
+        $allowedIds = app(OrganizationCategoryService::class)->allowedHobbyIdsForUser($user);
+        $query->whereIn('hobby_id', $allowedIds ?: [-1]);
     }
 
     private function scopeMembershipCategories(Builder $query, $user, ?string $package): void

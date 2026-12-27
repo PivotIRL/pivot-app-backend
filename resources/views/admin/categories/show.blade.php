@@ -16,9 +16,14 @@
         </div>
         <div>
             <h2 style="font-size: 1.5rem; font-weight: 700; color: var(--text-heading); margin: 0;">{{ $category->name }}</h2>
-            <span class="badge {{ $category->status === 'active' ? 'badge-success' : 'badge-danger' }}" style="margin-top: 0.25rem;">
-                {{ ucfirst($category->status) }}
-            </span>
+            <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.25rem; flex-wrap: wrap;">
+                <span class="badge {{ $category->active ? 'badge-success' : 'badge-danger' }}">
+                    {{ $category->active ? 'Active' : 'Inactive' }}
+                </span>
+                <span class="badge {{ $category->isOrganizationOnly() ? 'badge-warning' : 'badge-info' }}">
+                    {{ $category->isOrganizationOnly() ? 'Organization Only' : 'Public' }}
+                </span>
+            </div>
         </div>
     </div>
 

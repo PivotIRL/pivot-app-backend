@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreAdminOrganizationRequest;
 use App\Http\Requests\Admin\UpdateAdminOrganizationRequest;
+use App\Models\Hobby;
 use App\Organization\Enums\MembershipStatus;
+use App\Organization\Enums\OrganizationCategoryScope;
 use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Enums\OrganizationType;
 use App\Organization\Enums\Package;
 use App\Organization\Exceptions\OrganizationActionException;
 use App\Organization\Models\Organization;
+use App\Organization\Services\OrganizationCategoryService;
 use App\Organization\Services\OrganizationControlService;
 use App\Organization\Services\OrganizationService;
 use BackedEnum;
@@ -30,6 +33,7 @@ class OrganizationController extends Controller
     public function __construct(
         protected OrganizationService $organizations,
         protected OrganizationControlService $control,
+        protected OrganizationCategoryService $organizationCategories,
     ) {}
 
     public function index(Request $request): View
@@ -91,11 +95,75 @@ class OrganizationController extends Controller
             'creator:id,name,email',
         ]);
 
+        $allCategories = Hobby::query()
+            ->withCount('activities')
+            ->orderByDesc('active')
+            ->orderBy('name')
+            ->get();
+
         return view('admin.organizations.show', [
             'organization' => $organization,
             'contracts' => $this->organizations->contractsFor($organization),
             'auditLogs' => $organization->auditLogs()->with('actor:id,name,email')->latest('id')->limit(10)->get(),
+            'allCategories' => $allCategories,
+            'focusReadyCounts' => $this->organizationCategories->focusReadyCountsByHobbyId(),
+            'assignedAppCategoryIds' => $this->organizationCategories->selectedHobbyIdsForAdmin($organization, OrganizationCategoryScope::APP),
+            'assignedFocusCategoryIds' => $this->organizationCategories->selectedHobbyIdsForAdmin($organization, OrganizationCategoryScope::FOCUS_SESSION),
+            'appCategoriesConfigured' => (bool) $organization->app_categories_configured,
+            'focusCategoriesConfigured' => (bool) $organization->focus_categories_configured,
         ]);
+    }
+
+    public function updateCategories(Request $request, Organization $organization): RedirectResponse
+    {
+        if ($request->boolean('reset_to_default')) {
+            $this->organizationCategories->resetToDefault($organization, OrganizationCategoryScope::APP);
+
+            return redirect()
+                ->route('admin.organizations.show', $organization)
+                ->with('success', "Assigned categories for \"{$organization->name}\" reset to all public categories.");
+        }
+
+        $validated = $request->validate([
+            'category_ids' => ['nullable', 'array'],
+            'category_ids.*' => ['integer', 'distinct', 'exists:hobbies,id'],
+        ]);
+
+        $this->organizationCategories->syncForOrganization(
+            $organization,
+            OrganizationCategoryScope::APP,
+            $validated['category_ids'] ?? [],
+        );
+
+        return redirect()
+            ->route('admin.organizations.show', $organization)
+            ->with('success', "Assigned categories updated for \"{$organization->name}\".");
+    }
+
+    public function updateFocusCategories(Request $request, Organization $organization): RedirectResponse
+    {
+        if ($request->boolean('reset_to_default')) {
+            $this->organizationCategories->resetToDefault($organization, OrganizationCategoryScope::FOCUS_SESSION);
+
+            return redirect()
+                ->route('admin.organizations.show', $organization)
+                ->with('success', "Focus session categories for \"{$organization->name}\" reset to all public categories.");
+        }
+
+        $validated = $request->validate([
+            'focus_category_ids' => ['nullable', 'array'],
+            'focus_category_ids.*' => ['integer', 'distinct', 'exists:hobbies,id'],
+        ]);
+
+        $this->organizationCategories->syncForOrganization(
+            $organization,
+            OrganizationCategoryScope::FOCUS_SESSION,
+            $validated['focus_category_ids'] ?? [],
+        );
+
+        return redirect()
+            ->route('admin.organizations.show', $organization)
+            ->with('success', "Focus session challenge categories updated for \"{$organization->name}\".");
     }
 
     public function edit(Organization $organization): View

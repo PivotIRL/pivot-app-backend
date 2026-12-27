@@ -6,10 +6,13 @@ use App\Organization\Database\Factories\OrganizationFactory;
 use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Enums\OrganizationType;
 use App\Organization\Enums\Package;
+use App\Models\Hobby;
 use App\Models\User;
+use App\Organization\Enums\OrganizationCategoryScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -32,6 +35,8 @@ class Organization extends Model
         'country_code',
         'pricing_config',
         'reporting_config',
+        'app_categories_configured',
+        'focus_categories_configured',
         'created_by',
     ];
 
@@ -46,6 +51,8 @@ class Organization extends Model
             'contract_end_at' => 'datetime',
             'pricing_config' => 'array',
             'reporting_config' => 'array',
+            'app_categories_configured' => 'boolean',
+            'focus_categories_configured' => 'boolean',
         ];
     }
 
@@ -183,5 +190,24 @@ class Organization extends Model
     public function notices(): HasMany
     {
         return $this->hasMany(OrganizationNotice::class);
+    }
+
+    public function categoryAssignments(): HasMany
+    {
+        return $this->hasMany(OrganizationCategory::class);
+    }
+
+    public function appCategories(): BelongsToMany
+    {
+        return $this->belongsToMany(Hobby::class, 'organization_categories', 'organization_id', 'hobby_id')
+            ->wherePivot('scope', OrganizationCategoryScope::APP->value)
+            ->withTimestamps();
+    }
+
+    public function focusCategories(): BelongsToMany
+    {
+        return $this->belongsToMany(Hobby::class, 'organization_categories', 'organization_id', 'hobby_id')
+            ->wherePivot('scope', OrganizationCategoryScope::FOCUS_SESSION->value)
+            ->withTimestamps();
     }
 }

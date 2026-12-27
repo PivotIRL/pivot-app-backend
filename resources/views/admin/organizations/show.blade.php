@@ -15,6 +15,16 @@
 <div class="org-alert org-alert-success">{{ session('success') }}</div>
 @endif
 
+@if($errors->any())
+<div class="org-alert org-alert-danger">
+    <ul>
+        @foreach($errors->all() as $error)
+        <li>{{ $error }}</li>
+        @endforeach
+    </ul>
+</div>
+@endif
+
 @php($pricing = $organization->pricing_config ?? [])
 
 <div class="card">
@@ -212,6 +222,157 @@
     </div>
 </div>
 
+<div class="org-grid-2">
+    <div class="card">
+        <div class="org-header">
+            <div>
+                <h3>Assigned Categories</h3>
+                <p class="org-muted">Only challenges from these selected categories will show when members of this organization log in to play.</p>
+            </div>
+            <span class="org-cat-badge {{ $appCategoriesConfigured ? 'org-cat-badge--org' : 'org-cat-badge--public' }}" id="app-cat-status-badge">
+                {{ $appCategoriesConfigured ? 'Custom: '.count($assignedAppCategoryIds).' selected' : 'Default: All public categories ('.count($assignedAppCategoryIds).')' }}
+            </span>
+        </div>
+
+        <form method="POST" action="{{ route('admin.organizations.categories.update', $organization) }}" id="org-app-categories-form">
+            @csrf
+            @method('PUT')
+
+            <div class="org-cat-toolbar">
+                <input type="text" class="form-control org-cat-search" placeholder="Filter categories..." oninput="filterOrgCategories('app-cat-list', this.value)">
+                <div class="org-cat-quick-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="selectPublicOrgCategories('app-cat-list')">Select All Public</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="clearOrgCategories('app-cat-list')">Clear</button>
+                </div>
+            </div>
+
+            <div class="org-cat-list" id="app-cat-list">
+                @forelse($allCategories as $category)
+                @php($isChecked = in_array((int) $category->id, $assignedAppCategoryIds, true))
+                @php($isPublic = $category->isPublic())
+                <label class="org-cat-item {{ $isChecked ? 'is-selected' : '' }}"
+                    data-name="{{ strtolower($category->name) }}"
+                    data-public="{{ $isPublic ? '1' : '0' }}"
+                    data-active="{{ $category->active ? '1' : '0' }}"
+                    data-id="{{ $category->id }}">
+                    <span class="org-cat-item__left">
+                        <input type="checkbox"
+                            name="category_ids[]"
+                            value="{{ $category->id }}"
+                            @checked($isChecked)
+                            onchange="toggleOrgCategoryRow(this)">
+                        <span class="org-cat-item__name">{{ $category->name }}</span>
+                    </span>
+                    <span class="org-cat-item__meta">
+                        <span class="org-cat-badge {{ $isPublic ? 'org-cat-badge--public' : 'org-cat-badge--org' }}">
+                            {{ $isPublic ? 'Public' : 'Org Only' }}
+                        </span>
+                        @if(! $category->active)
+                        <span class="org-cat-badge org-cat-badge--warn">Inactive</span>
+                        @endif
+                        <span class="org-cat-badge org-cat-badge--muted">{{ $category->activities_count }} activities</span>
+                    </span>
+                </label>
+                @empty
+                <div class="org-empty">No categories available yet.</div>
+                @endforelse
+            </div>
+
+            <div class="org-cat-footer">
+                <div>
+                    @if($appCategoriesConfigured)
+                    <button type="submit" name="reset_to_default" value="1" class="btn btn-secondary btn-sm">
+                        <i class="fa-solid fa-rotate-left"></i> Reset to All Public
+                    </button>
+                    @else
+                    <span class="org-cell-sub" style="margin: 0;">Using all active public categories by default.</span>
+                    @endif
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="fa-solid fa-check"></i> Save Assigned Categories
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="org-header">
+            <div>
+                <h3>Focus Session Challenges</h3>
+                <p class="org-muted">Choose which category challenges appear in this organization's Team Focus Session activity list.</p>
+            </div>
+            <span class="org-cat-badge {{ $focusCategoriesConfigured ? 'org-cat-badge--org' : 'org-cat-badge--public' }}" id="focus-cat-status-badge">
+                {{ $focusCategoriesConfigured ? 'Custom: '.count($assignedFocusCategoryIds).' selected' : 'Default: All public categories ('.count($assignedFocusCategoryIds).')' }}
+            </span>
+        </div>
+
+        <form method="POST" action="{{ route('admin.organizations.focus-categories.update', $organization) }}" id="org-focus-categories-form">
+            @csrf
+            @method('PUT')
+
+            <div class="org-cat-toolbar">
+                <input type="text" class="form-control org-cat-search" placeholder="Filter categories..." oninput="filterOrgCategories('focus-cat-list', this.value)">
+                <div class="org-cat-quick-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="matchAppOrgCategories()">Match Assigned</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="selectPublicOrgCategories('focus-cat-list')">All Public</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="clearOrgCategories('focus-cat-list')">Clear</button>
+                </div>
+            </div>
+
+            <div class="org-cat-list" id="focus-cat-list">
+                @forelse($allCategories as $category)
+                @php($isFocusChecked = in_array((int) $category->id, $assignedFocusCategoryIds, true))
+                @php($isPublic = $category->isPublic())
+                @php($focusReady = $focusReadyCounts[(int) $category->id] ?? 0)
+                <label class="org-cat-item {{ $isFocusChecked ? 'is-selected' : '' }}"
+                    data-name="{{ strtolower($category->name) }}"
+                    data-public="{{ $isPublic ? '1' : '0' }}"
+                    data-active="{{ $category->active ? '1' : '0' }}"
+                    data-id="{{ $category->id }}">
+                    <span class="org-cat-item__left">
+                        <input type="checkbox"
+                            name="focus_category_ids[]"
+                            value="{{ $category->id }}"
+                            @checked($isFocusChecked)
+                            onchange="toggleOrgCategoryRow(this)">
+                        <span class="org-cat-item__name">{{ $category->name }}</span>
+                    </span>
+                    <span class="org-cat-item__meta">
+                        <span class="org-cat-badge {{ $isPublic ? 'org-cat-badge--public' : 'org-cat-badge--org' }}">
+                            {{ $isPublic ? 'Public' : 'Org Only' }}
+                        </span>
+                        @if(! $category->active)
+                        <span class="org-cat-badge org-cat-badge--warn">Inactive</span>
+                        @endif
+                        <span class="org-cat-badge {{ $focusReady > 0 ? 'org-cat-badge--public' : 'org-cat-badge--muted' }}" title="Activities between 15 and 20 minutes">
+                            {{ $focusReady }} focus-ready (15–20m)
+                        </span>
+                        <span class="org-cat-badge org-cat-badge--muted">{{ $category->activities_count }} total</span>
+                    </span>
+                </label>
+                @empty
+                <div class="org-empty">No categories available yet.</div>
+                @endforelse
+            </div>
+
+            <div class="org-cat-footer">
+                <div>
+                    @if($focusCategoriesConfigured)
+                    <button type="submit" name="reset_to_default" value="1" class="btn btn-secondary btn-sm">
+                        <i class="fa-solid fa-rotate-left"></i> Reset to All Public
+                    </button>
+                    @else
+                    <span class="org-cell-sub" style="margin: 0;">Using all active public categories by default.</span>
+                    @endif
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="fa-solid fa-check"></i> Save Focus Categories
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card" style="margin-top: 1.5rem;">
     <div class="org-header">
         <div>
@@ -253,6 +414,51 @@
         </table>
     </div>
 </div>
+
+<script>
+    function toggleOrgCategoryRow(checkbox) {
+        const row = checkbox.closest('.org-cat-item');
+        if (row) row.classList.toggle('is-selected', checkbox.checked);
+    }
+
+    function filterOrgCategories(listId, query) {
+        const term = (query || '').trim().toLowerCase();
+        document.querySelectorAll(`#${listId} .org-cat-item`).forEach(row => {
+            row.style.display = !term || (row.dataset.name || '').includes(term) ? '' : 'none';
+        });
+    }
+
+    function selectPublicOrgCategories(listId) {
+        document.querySelectorAll(`#${listId} .org-cat-item`).forEach(row => {
+            const cb = row.querySelector('input[type="checkbox"]');
+            if (!cb) return;
+            cb.checked = row.dataset.public === '1' && row.dataset.active === '1';
+            row.classList.toggle('is-selected', cb.checked);
+        });
+    }
+
+    function clearOrgCategories(listId) {
+        document.querySelectorAll(`#${listId} .org-cat-item`).forEach(row => {
+            const cb = row.querySelector('input[type="checkbox"]');
+            if (!cb) return;
+            cb.checked = false;
+            row.classList.remove('is-selected');
+        });
+    }
+
+    function matchAppOrgCategories() {
+        const selectedIds = new Set();
+        document.querySelectorAll('#app-cat-list input[type="checkbox"]:checked').forEach(cb => {
+            selectedIds.add(cb.value);
+        });
+        document.querySelectorAll('#focus-cat-list .org-cat-item').forEach(row => {
+            const cb = row.querySelector('input[type="checkbox"]');
+            if (!cb) return;
+            cb.checked = selectedIds.has(cb.value);
+            row.classList.toggle('is-selected', cb.checked);
+        });
+    }
+</script>
 
 @include('admin.organizations._delete-modal')
 @include('admin.organizations._styles')

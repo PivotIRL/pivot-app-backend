@@ -196,7 +196,7 @@ class OrganizationTeamFocusSessionController extends Controller
     {
         Gate::authorize('viewAny', [OrganizationTeam::class, $organization]);
 
-        $paginator = $this->focusSessions->browseFocusActivities($request->query());
+        $paginator = $this->focusSessions->browseFocusActivities($organization, $request->query());
 
         return response()->json([
             'data' => ActivityResource::collection($paginator->items())->resolve($request),

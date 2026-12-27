@@ -186,6 +186,9 @@ class ProfileController extends Controller
             ->pluck('id')
             ->all();
 
+        $allowedHobbyIds = app(\App\Organization\Services\OrganizationCategoryService::class)->allowedHobbyIdsForUser($user);
+        $hobbyIds = array_values(array_intersect(array_map('intval', $hobbyIds), $allowedHobbyIds));
+
         $this->userHobbyService->selectHobbies($user, $hobbyIds);
 
         return response()->json([

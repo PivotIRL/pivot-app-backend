@@ -23,6 +23,8 @@ enum AuditAction: string
     case ORGANIZATION_MEMBERSHIPS_RESTORED = 'organization.memberships_restored';
     case ORGANIZATION_CONTRACT_EXPIRED = 'organization.contract_expired';
     case ORGANIZATION_ENTITLEMENTS_UPDATED = 'organization.entitlements_updated';
+    case ORGANIZATION_CATEGORIES_UPDATED = 'organization.categories_updated';
+    case ORGANIZATION_FOCUS_CATEGORIES_UPDATED = 'organization.focus_categories_updated';
 
     case ORGANIZATION_DOMAIN_ADDED = 'organization_domain.added';
     case ORGANIZATION_DOMAIN_VERIFIED = 'organization_domain.verified';

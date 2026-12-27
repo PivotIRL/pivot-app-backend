@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Organization\Enums\AuditAction;
 use App\Organization\Enums\AuditActorType;
 use App\Organization\Enums\MembershipStatus;
+use App\Organization\Enums\OrganizationCategoryScope;
 use App\Organization\Enums\TeamFocusDndMode;
 use App\Organization\Enums\TeamFocusParticipantRole;
 use App\Organization\Enums\TeamFocusParticipantStatus;
@@ -47,6 +48,7 @@ class OrganizationTeamFocusService
 
     public function __construct(
         protected AuditLogger $audit,
+        protected OrganizationCategoryService $organizationCategories,
     ) {}
 
     /**
@@ -142,6 +144,12 @@ class OrganizationTeamFocusService
         if (! $activity) {
             throw ValidationException::withMessages([
                 'activity_id' => ['Selected follow-up activity was not found.'],
+            ]);
+        }
+
+        if (! $this->organizationCategories->isActivityAllowedForFocusSession($organization, $activity)) {
+            throw ValidationException::withMessages([
+                'activity_id' => ['Selected follow-up activity is not available for this organization\'s focus sessions.'],
             ]);
         }
 
@@ -851,11 +859,19 @@ class OrganizationTeamFocusService
     }
 
     /**
-     * Browse Pivot's existing Activity database for follow-up IRL activities (prioritizing 15-20 min).
+     * Browse Pivot's existing Activity database for follow-up IRL activities (prioritizing 15-20 min),
+     * scoped to the categories assigned to this organization for focus sessions.
      */
-    public function browseFocusActivities(array $filters): LengthAwarePaginator
+    public function browseFocusActivities(Organization $organization, array $filters): LengthAwarePaginator
     {
-        $query = Activity::query()->with('hobby');
+        $allowedHobbyIds = $this->organizationCategories->allowedHobbyIdsForOrganization(
+            $organization,
+            OrganizationCategoryScope::FOCUS_SESSION,
+        );
+
+        $query = Activity::query()
+            ->with('hobby')
+            ->whereIn('hobby_id', $allowedHobbyIds ?: [-1]);
 
         $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
         if ($search !== '') {

@@ -77,6 +77,7 @@ Route::prefix('dashboard')->name('admin.')->group(function () {
 
         // Categories
         Route::patch('categories/{category}/active', [CategoryController::class, 'updateActive'])->name('categories.active');
+        Route::patch('categories/{category}/visibility', [CategoryController::class, 'updateVisibility'])->name('categories.visibility');
         Route::resource('categories', CategoryController::class);
 
         // // Challenge Packs
@@ -93,6 +94,12 @@ Route::prefix('dashboard')->name('admin.')->group(function () {
 
         // Organizations (Corporate): only admins allowed by the manage-organizations gate.
         Route::middleware('can:manage-organizations')->group(function () {
+            Route::put('organizations/{organization}/categories', [AdminOrganizationController::class, 'updateCategories'])
+                ->where(['organization' => '[0-9]{1,19}'])
+                ->name('organizations.categories.update');
+            Route::put('organizations/{organization}/focus-categories', [AdminOrganizationController::class, 'updateFocusCategories'])
+                ->where(['organization' => '[0-9]{1,19}'])
+                ->name('organizations.focus-categories.update');
             Route::resource('organizations', AdminOrganizationController::class)
                 ->where(['organization' => '[0-9]{1,19}']);
         });

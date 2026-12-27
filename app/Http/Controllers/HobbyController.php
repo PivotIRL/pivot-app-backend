@@ -5,25 +5,38 @@ namespace App\Http\Controllers;
 use App\Models\Hobby;
 use App\Http\Requests\HobbyRequest;
 use App\Http\Resources\HobbyResource;
+use App\Organization\Services\OrganizationCategoryService;
 use App\Services\HobbyService;
+use Illuminate\Http\Request;
 
 class HobbyController extends Controller
 {
     public function __construct(
-        protected HobbyService $hobbyService
+        protected HobbyService $hobbyService,
+        protected OrganizationCategoryService $organizationCategories,
     ) {}
 
-    public function index()
+    public function index(Request $request)
     {
-        $hobbies = $this->hobbyService->list();
+        $allowedIds = $this->organizationCategories->allowedHobbyIdsForUser($request->user());
+        $hobbies = Hobby::query()
+            ->with('activities')
+            ->whereIn('id', $allowedIds ?: [-1])
+            ->orderBy('id')
+            ->get();
 
         return response()->json([
             HobbyResource::collection($hobbies)
         ]);
     }
 
-    public function show(Hobby $hobby)
+    public function show(Request $request, Hobby $hobby)
     {
+        $allowedIds = $this->organizationCategories->allowedHobbyIdsForUser($request->user());
+        if (! in_array((int) $hobby->id, $allowedIds, true)) {
+            abort(404);
+        }
+
         $hobby->load('activities');
 
         return response()->json([
