@@ -14,8 +14,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 
-use function Illuminate\Support\defer;
-
 /**
  * First-time setup and password reset for dashboard accounts. Uses its own brokers and table,
  * so it cannot touch mobile OTPs, users.password or mobile tokens.
@@ -31,20 +29,6 @@ class OrganizationDashboardPasswordService
         protected AuditLogger $audit,
         protected OrganizationDashboardResetCodeRepositoryInterface $resetCodes,
     ) {}
-
-    /**
-     * Runs after the response, so the response looks and takes the same whether or not the email exists.
-     */
-    public function requestLink(string $email): void
-    {
-        defer(fn () => rescue(function () use ($email) {
-            $account = $this->accounts->findByEmail($email);
-
-            if ($account && ! $account->isDisabled()) {
-                $this->sendLink($account);
-            }
-        }));
-    }
 
     /**
      * @return string The broker status, such as Password::RESET_LINK_SENT or Password::RESET_THROTTLED.

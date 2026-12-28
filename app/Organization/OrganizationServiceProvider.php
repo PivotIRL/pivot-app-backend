@@ -145,16 +145,7 @@ class OrganizationServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by($request->ip()),
         ]);
 
-        RateLimiter::for('organization-dashboard-forgot-password', fn (Request $request) => [
-            Limit::perHour(5)->by($emailKey($request).'|'.$request->ip()),
-            Limit::perHour(20)->by($request->ip()),
-        ]);
-
-        RateLimiter::for('organization-dashboard-reset-password', fn (Request $request) => [
-            Limit::perMinute(10)->by($request->ip()),
-        ]);
-
-        // Password reset codes. The email alone is also counted, so changing IP address does not give
+        // Password reset requests and confirmations (code or link token). The email alone is also counted, so changing IP address does not give
         // unlimited requests or guesses for one account. Each bucket key has its own prefix.
         RateLimiter::for('organization-dashboard-reset-code-request', fn (Request $request) => [
             Limit::perHour(5)->by('pair:'.$emailKey($request).'|'.$request->ip()),

@@ -607,7 +607,7 @@
                                 "forgot-password"
                             ]
                         },
-                        "description": "Emails a link: a first-time setup link if no password is set yet, otherwise a reset link. Returns the same response whether or not the email exists.\n\nRate limit: 5 per hour per email and IP, and 20 per hour per IP."
+                        "description": "Emails a 6-digit code, or the setup link to a staff account that has no password yet. Returns the same response whether or not the email exists.\n\nRate limit: 5 per hour per email and IP, 10 per hour per email, and 20 per hour per IP."
                     },
                     "response": [
                         {
@@ -655,7 +655,7 @@
                                 }
                             ],
                             "cookie": [],
-                            "body": "{\n    \"message\": \"If a dashboard account exists for this email, a password link has been sent.\"\n}"
+                            "body": "{\n    \"message\": \"If a dashboard account exists for this email, instructions have been sent.\"\n}"
                         },
                         {
                             "name": "429 Too many attempts",
@@ -747,7 +747,7 @@
                                 "reset-password"
                             ]
                         },
-                        "description": "Used for both first-time setup and reset. Copy token from the emailed link into the passwordToken variable. On success, signs out every dashboard session. Mobile sessions and the mobile password are not affected.\n\nPassword rules: at least 12 characters, with upper and lower case letters, a number and a symbol.\n\nRate limit: 10 per minute per IP."
+                        "description": "Sets the password with the token from an emailed link. To use an emailed code, send code instead of token (see Reset Password with Emailed Code). Send one of the two, never both.\n\nRate limit: 10 per minute per email and IP, 10 per minute per IP, and 30 per hour per email."
                     },
                     "response": [
                         {
@@ -943,6 +943,46 @@
                             "body": "{\n    \"message\": \"Too Many Attempts.\"\n}"
                         }
                     ]
+                },
+                {
+                    "name": "Reset Password with Emailed Code",
+                    "request": {
+                        "method": "POST",
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"email\": \"{{dashboardEmail}}\",\n    \"code\": \"{{resetCode}}\",\n    \"password\": \"{{newDashboardPassword}}\",\n    \"password_confirmation\": \"{{newDashboardPassword}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/organization/auth/reset-password",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "organization",
+                                "auth",
+                                "reset-password"
+                            ]
+                        },
+                        "description": "Sends the 6-digit code from the email. Send either code or token, never both."
+                    }
                 },
                 {
                     "name": "Organization Dashboard Logout",

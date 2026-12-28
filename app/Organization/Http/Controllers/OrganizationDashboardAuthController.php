@@ -3,8 +3,6 @@
 namespace App\Organization\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Organization\Http\Requests\ConfirmOrganizationDashboardResetCodeRequest;
-use App\Organization\Http\Requests\ForgotOrganizationDashboardPasswordRequest;
 use App\Organization\Http\Requests\OrganizationDashboardLoginRequest;
 use App\Organization\Http\Requests\RequestOrganizationDashboardResetCodeRequest;
 use App\Organization\Http\Requests\ResetOrganizationDashboardPasswordRequest;
@@ -40,26 +38,6 @@ class OrganizationDashboardAuthController extends Controller
         return response()->json(['message' => 'Logged out successfully.']);
     }
 
-    public function forgotPassword(ForgotOrganizationDashboardPasswordRequest $request): JsonResponse
-    {
-        $this->passwords->requestLink($request->validated('email'));
-
-        return response()->json([
-            'message' => 'If a dashboard account exists for this email, a password link has been sent.',
-        ]);
-    }
-
-    public function resetPassword(ResetOrganizationDashboardPasswordRequest $request): JsonResponse
-    {
-        $this->passwords->resetPassword(
-            $request->validated('email'),
-            $request->validated('token'),
-            $request->validated('password'),
-        );
-
-        return response()->json(['message' => 'Your password has been set. Please sign in.']);
-    }
-
     public function requestResetCode(RequestOrganizationDashboardResetCodeRequest $request): JsonResponse
     {
         $this->resetCodes->requestCode($request->validated('email'));
@@ -69,13 +47,18 @@ class OrganizationDashboardAuthController extends Controller
         ]);
     }
 
-    public function confirmResetCode(ConfirmOrganizationDashboardResetCodeRequest $request): JsonResponse
+    // The request guarantees exactly one of code and token.
+    public function resetPassword(ResetOrganizationDashboardPasswordRequest $request): JsonResponse
     {
-        $this->resetCodes->confirm(
-            $request->validated('email'),
-            $request->validated('code'),
-            $request->validated('password'),
-        );
+        $email = $request->validated('email');
+        $password = $request->validated('password');
+        $code = $request->validated('code');
+
+        if ($code !== null) {
+            $this->resetCodes->confirm($email, $code, $password);
+        } else {
+            $this->passwords->resetPassword($email, $request->validated('token'), $password);
+        }
 
         return response()->json(['message' => 'Your password has been set. Please sign in.']);
     }

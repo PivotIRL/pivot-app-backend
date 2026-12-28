@@ -36,7 +36,7 @@ These change for every email. The mail class receives them or works them out.
 
 **Device and location:** no user-agent parser or GeoIP package is installed yet, so pass `null` for both for now. The email then shows the time and the IP address. If a package is approved later, pass its result and the layout already handles it.
 
-**Request data must be read before `defer()`.** `requestLink()` sends mail after the response, so read `now()` and `request()->ip()` first and pass them into the closure.
+**Request data must be read before `defer()`.** `requestCode()` sends mail after the response, so read `now()` and `request()->ip()` first and pass them into the closure.
 
 ---
 
@@ -316,12 +316,12 @@ Need help? {{ config('organization.mail.support_email') }}
 
 ## 7. Sending it
 
-The code flow is `App\Organization\Services\OrganizationDashboardResetCodeService`, behind two new public endpoints. The link-based `forgot-password` and `reset-password` endpoints and `OrganizationDashboardPasswordService` keep working as before, and first-time setup still uses the setup link.
+The code flow is `App\Organization\Services\OrganizationDashboardResetCodeService`, behind `forgot-password` and `reset-password`. `reset-password` also accepts a link `token` in place of `code`, so first-time setup still uses the setup link. `password-reset/request` and `password-reset/confirm` are aliases.
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/v1/organization/auth/password-reset/request` | Body: `email`. Always returns 200 `If a dashboard account exists for this email, instructions have been sent.` |
-| `POST /api/v1/organization/auth/password-reset/confirm` | Body: `email`, `code` (6 digits), `password`, `password_confirmation`. Returns 200 `Your password has been set. Please sign in.` or 422 `This reset code is invalid or has expired. Request a new code.` |
+| `POST /api/v1/organization/auth/forgot-password` | Body: `email`. Always returns 200 `If a dashboard account exists for this email, instructions have been sent.` |
+| `POST /api/v1/organization/auth/reset-password` | Body: `email`, `code` (6 digits), `password`, `password_confirmation`. Returns 200 `Your password has been set. Please sign in.` or 422 `This reset code is invalid or has expired. Request a new code.` |
 
 What happens after a request (after the response, in one `defer()`):
 

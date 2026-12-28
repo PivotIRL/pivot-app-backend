@@ -10,6 +10,7 @@ use App\Organization\Enums\OrganizationRole;
 use App\Organization\Enums\OrganizationStatus;
 use App\Organization\Enums\PivotRole;
 use App\Organization\Mail\OrganizationDashboardPasswordMail;
+use App\Organization\Services\OrganizationDashboardPasswordService;
 use App\Organization\Models\Organization;
 use App\Organization\Models\OrganizationDashboardAccount;
 use App\Organization\Models\OrganizationDomain;
@@ -558,7 +559,7 @@ class OrganizationDashboardAuthTest extends TestCase
         $dashboardToken = $this->dashboardToken($account);
         $mobileToken = $this->mobileLogin($account->user)->assertOk()->json('token');
 
-        $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $account->email])->assertOk();
+        $this->sendResetLink($account);
 
         $link = $this->sentPasswordMail($account->email);
         $this->assertFalse($link->isSetup);
@@ -582,6 +583,7 @@ class OrganizationDashboardAuthTest extends TestCase
     public function test_forgot_password_response_does_not_reveal_whether_the_email_exists(): void
     {
         Mail::fake();
+        config(['organization.dashboard.reset_code_allow_log_mailer' => true]);
         $account = $this->dashboardAccountFor(OrganizationRole::ORG_ADMIN);
 
         $known = $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $account->email])->assertOk();
@@ -596,7 +598,7 @@ class OrganizationDashboardAuthTest extends TestCase
         Mail::fake();
         $account = $this->dashboardAccountFor(OrganizationRole::ORG_ADMIN);
 
-        $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $account->email])->assertOk();
+        $this->sendResetLink($account);
         $token = $this->tokenFrom($this->sentPasswordMail($account->email));
 
         $account->forceFill(['disabled_at' => now()])->save();
@@ -617,7 +619,7 @@ class OrganizationDashboardAuthTest extends TestCase
         $this->resetPassword($account->email, 'not-a-real-token')->assertUnprocessable()->assertExactJson($message);
         $this->resetPassword('nobody@example.com', 'not-a-real-token')->assertUnprocessable()->assertExactJson($message);
 
-        $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $account->email])->assertOk();
+        $this->sendResetLink($account);
         $token = $this->tokenFrom($this->sentPasswordMail($account->email));
 
         $this->resetPassword($account->email, $token)->assertOk();
@@ -629,7 +631,7 @@ class OrganizationDashboardAuthTest extends TestCase
         Mail::fake();
         $account = $this->dashboardAccountFor(OrganizationRole::ORG_ADMIN);
 
-        $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $account->email])->assertOk();
+        $this->sendResetLink($account);
         $token = $this->tokenFrom($this->sentPasswordMail($account->email));
 
         $this->travel(61)->minutes();
@@ -669,7 +671,7 @@ class OrganizationDashboardAuthTest extends TestCase
             'created_at' => now(),
         ]);
 
-        $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $account->email])->assertOk();
+        $this->sendResetLink($account);
         $this->resetPassword($account->email, $this->tokenFrom($this->sentPasswordMail($account->email)))->assertOk();
 
         $this->assertDatabaseHas('password_reset_tokens', ['email' => $account->email, 'otp' => '123456']);
@@ -704,7 +706,7 @@ class OrganizationDashboardAuthTest extends TestCase
     {
         $account = $this->dashboardAccountFor(OrganizationRole::ORG_ADMIN);
 
-        $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $account->email])->assertOk();
+        $this->sendResetLink($account);
 
         $messages = Mail::mailer('array')->getSymfonyTransport()->messages();
         $this->assertCount(1, $messages);
@@ -868,6 +870,11 @@ class OrganizationDashboardAuthTest extends TestCase
             'email' => $user->email,
             'password' => 'password',
         ]);
+    }
+
+    private function sendResetLink(OrganizationDashboardAccount $account): void
+    {
+        app(OrganizationDashboardPasswordService::class)->sendLink($account);
     }
 
     private function resetPassword(string $email, string $token): TestResponse

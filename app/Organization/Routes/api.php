@@ -18,9 +18,9 @@ use App\Organization\Http\Controllers\OrganizationReportController;
 use App\Organization\Http\Controllers\OrganizationRoleController;
 use App\Organization\Http\Controllers\OrganizationTeamController;
 use App\Organization\Http\Controllers\OrganizationTeamFocusSessionController;
+use App\Organization\Http\Controllers\OrganizationWorkshopController;
 use App\Organization\Http\Controllers\PermissionCatalogController;
 use App\Organization\Http\Controllers\RedemptionCodeController;
-use App\Organization\Http\Controllers\OrganizationWorkshopController;
 use App\Organization\Http\Controllers\RoleCatalogController;
 use Illuminate\Support\Facades\Route;
 
@@ -49,12 +49,13 @@ Route::prefix('organization/auth')
     ->controller(OrganizationDashboardAuthController::class)
     ->group(function () {
         Route::post('login', 'login')->middleware('throttle:organization-dashboard-login')->name('login');
-        // Route::post('forgot-password', 'forgotPassword')->middleware('throttle:organization-dashboard-forgot-password')->name('forgot-password');
-        // Route::post('reset-password', 'resetPassword')->middleware('throttle:organization-dashboard-reset-password')->name('reset-password');
 
-        // Password reset with an emailed 6-digit code. The link-based endpoints above are unchanged.
-        Route::post('forgot-password', 'requestResetCode')->middleware('throttle:organization-dashboard-reset-code-request')->name('password-reset.request');
-        Route::post('reset-password', 'confirmResetCode')->middleware('throttle:organization-dashboard-reset-code-confirm')->name('password-reset.confirm');
+        Route::post('forgot-password', 'requestResetCode')->middleware('throttle:organization-dashboard-reset-code-request')->name('forgot-password');
+        Route::post('reset-password', 'resetPassword')->middleware('throttle:organization-dashboard-reset-code-confirm')->name('reset-password');
+
+        // Aliases of the two routes above. The limiters are shared, so switching paths gives no extra attempts.
+        Route::post('password-reset/request', 'requestResetCode')->middleware('throttle:organization-dashboard-reset-code-request')->name('password-reset.request');
+        Route::post('password-reset/confirm', 'resetPassword')->middleware('throttle:organization-dashboard-reset-code-confirm')->name('password-reset.confirm');
     });
 
 // Route parameter constraints shared by every /organizations/{organization}/... group.

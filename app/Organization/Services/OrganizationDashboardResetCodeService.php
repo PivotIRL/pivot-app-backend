@@ -27,7 +27,7 @@ use function Illuminate\Support\defer;
 /**
  * Password reset with a 6-digit emailed code, for Organization Dashboard accounts.
  *
- * Separate from the link-based reset in OrganizationDashboardPasswordService, which is unchanged.
+ * The same endpoints also accept a link token, handled by OrganizationDashboardPasswordService.
  *
  * Members (read-only dashboard access) also set their first password here: a request for a member's email
  * creates their account without a password if they have none, and confirming the code sets the password.

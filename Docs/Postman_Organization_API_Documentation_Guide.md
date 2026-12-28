@@ -146,32 +146,11 @@ Success (200):
 { "email": "admin@example.com" }
 ```
 
-Always returns 200 with `{ "message": "If a dashboard account exists for this email, a password link has been sent." }`.
+Always returns 200 with `{ "message": "If a dashboard account exists for this email, instructions have been sent." }`, whether or not the account exists. For an active account with a password, a 6-digit code is emailed. For a staff account still waiting for first-time setup, the setup-link email is sent instead and no code is issued. A read-only member receives a code, also for their first password. Disabled and unknown accounts get nothing.
 
 **Reset password or first-time setup:** `POST /organization/auth/reset-password` (public)
 
-```json
-{
-  "email": "admin@example.com",
-  "token": "token-from-the-emailed-link",
-  "password": "A-New-Password-123!",
-  "password_confirmation": "A-New-Password-123!"
-}
-```
-
-Returns 200 with `{ "message": "Your password has been set. Please sign in." }`. Passwords need at least 12 characters, with upper and lower case letters, a number and a symbol. A successful reset signs out every dashboard session. It does not change the mobile password or mobile sessions.
-
-**Reset password with an emailed code** (alternative to the link flow; the two endpoints above are unchanged)
-
-`POST /organization/auth/password-reset/request` (public)
-
-```json
-{ "email": "admin@example.com" }
-```
-
-Always returns 200 with `{ "message": "If a dashboard account exists for this email, instructions have been sent." }`, whether or not the account exists. For an active account with a password, a 6-digit code is emailed. For an account still waiting for first-time setup, the existing setup-link email is sent instead and no code is issued. Disabled and unknown accounts get nothing.
-
-`POST /organization/auth/password-reset/confirm` (public)
+Send either `code` (from the code email) or `token` (from a link), never both.
 
 ```json
 {
@@ -182,9 +161,22 @@ Always returns 200 with `{ "message": "If a dashboard account exists for this em
 }
 ```
 
+```json
+{
+  "email": "admin@example.com",
+  "token": "token-from-the-emailed-link",
+  "password": "A-New-Password-123!",
+  "password_confirmation": "A-New-Password-123!"
+}
+```
+
+Returns 200 with `{ "message": "Your password has been set. Please sign in." }`. Passwords need at least 12 characters, with upper and lower case letters, a number and a symbol. A successful reset signs out every dashboard session. It does not change the mobile password or mobile sessions. Sending both fields, or neither, returns 422 field errors. A bad link returns 422 `{ "message": "This password link is invalid or has expired." }`.
+
+`password-reset/request` and `password-reset/confirm` under `/organization/auth/` are aliases of these two endpoints and share their rate limits.
+
 **Send `code` as a JSON string** (`"code": "012345"`), never as a number (`"code": 12345`). A number loses its leading zeros, so a code such as `012345` would arrive as `12345`. The API therefore rejects a non-string `code` with a 422 field error ("The code field must be a string."), and that does not count as an attempt.
 
-Returns 200 with `{ "message": "Your password has been set. Please sign in." }`. The same password rules apply as for the link reset. A successful reset signs out every dashboard session, and does not change the mobile password or mobile sessions. It also cancels any reset or setup link sent earlier, and a successful link reset cancels any outstanding code.
+A successful code reset also cancels any reset or setup link sent earlier, and a successful link reset cancels any outstanding code.
 
 Any problem with the code returns 422 `{ "message": "This reset code is invalid or has expired. Request a new code." }`. The same message covers an unknown, disabled or pending-setup account, no code requested, a wrong code, an expired code, an already used code and a locked code. Format errors (not 6 digits, weak password, mismatched confirmation) return the usual 422 field errors and do not count as an attempt.
 
@@ -192,9 +184,9 @@ Any problem with the code returns 422 `{ "message": "This reset code is invalid 
 - 5 wrong codes lock it. Request a new code.
 - A new code cannot be requested within 60 seconds of the last one, and a new code replaces the old one.
 - Use the newest email. If an older email is delayed and arrives after a newer one, only the newer code works.
-- Codes are never sent through the `log` or `array` mail drivers, or a `failover` or `roundrobin` chain that contains them, unless `ORGANIZATION_DASHBOARD_RESET_CODE_ALLOW_LOG_MAILER=true` is set. That setting defaults to false and is for a developer machine only. It can allow `log` or `array` only when `APP_ENV` is not `production` or `staging`: those two environments always reject `log` and `array`, even when the setting is true, so staging and production need a real mailer. Setup and reset-link emails are not affected by this rule.
+- Codes are never sent through the `log` or `array` mail drivers, or a `failover` or `roundrobin` chain that contains them, unless `ORGANIZATION_DASHBOARD_RESET_CODE_ALLOW_LOG_MAILER=true` is set. That setting defaults to false and is for a developer machine only. It can allow `log` or `array` only when `APP_ENV` is not `production` or `staging`: those two environments always reject `log` and `array`, even when the setting is true, so staging and production need a real mailer. Setup-link emails are not affected by this rule.
 
-Rate limits: request 5 per hour per email and IP, 20 per hour per IP, and 10 per hour per email. Confirm 10 per minute per email and IP, 10 per minute per IP, and 30 per hour per email.
+Rate limits (shared by each endpoint and its alias): request 5 per hour per email and IP, 20 per hour per IP, and 10 per hour per email. Confirm 10 per minute per email and IP, 10 per minute per IP, and 30 per hour per email.
 
 ### Authentication errors
 

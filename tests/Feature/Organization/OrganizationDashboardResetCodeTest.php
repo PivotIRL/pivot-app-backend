@@ -33,7 +33,8 @@ use Throwable;
 
 /**
  * Password reset with an emailed 6-digit code: POST organization/auth/forgot-password and /reset-password
- * (the code endpoints took over these paths in c2a9ee4). Members also set their first password this way.
+ * (password-reset/request and /confirm are aliases).
+ * Members also set their first password this way.
  * Parallel-request behaviour is in OrganizationDashboardResetCodeConcurrencyTest.
  */
 class OrganizationDashboardResetCodeTest extends TestCase
@@ -702,20 +703,87 @@ class OrganizationDashboardResetCodeTest extends TestCase
         $this->assertGenericFailure($this->confirm($account->email, $code, 'Yet-Another-Pass-789!'));
     }
 
-    public function test_the_existing_link_endpoints_are_unchanged(): void
+    // --- One reset endpoint for a code or a link token ---
+
+    public function test_the_alias_paths_request_and_confirm_a_code(): void
     {
-        $active = $this->activeAccount();
-        $pending = $this->pendingAccount();
+        $account = $this->activeAccount();
 
-        $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $active->email])
+        $this->postJson('/api/v1/organization/auth/password-reset/request', ['email' => $account->email])
             ->assertOk()
-            ->assertExactJson(['message' => 'If a dashboard account exists for this email, a password link has been sent.']);
-        $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $pending->email])->assertOk();
+            ->assertExactJson(['message' => self::REQUEST_OK]);
+        $code = null;
+        Mail::assertSent(OrganizationDashboardResetCodeMail::class, function ($mail) use (&$code) {
+            $code = $mail->code;
 
-        Mail::assertSent(OrganizationDashboardPasswordMail::class, fn ($mail) => $mail->hasTo($active->email) && ! $mail->isSetup);
-        Mail::assertSent(OrganizationDashboardPasswordMail::class, fn ($mail) => $mail->hasTo($pending->email) && $mail->isSetup);
-        Mail::assertNotSent(OrganizationDashboardResetCodeMail::class);
-        $this->assertSame(0, OrganizationDashboardResetCode::query()->count());
+            return true;
+        });
+
+        $this->postJson('/api/v1/organization/auth/password-reset/confirm', [
+            'email' => $account->email,
+            'code' => $code,
+            'password' => self::NEW_PASSWORD,
+            'password_confirmation' => self::NEW_PASSWORD,
+        ])->assertOk();
+    }
+
+    public function test_a_link_token_is_accepted_on_the_alias_path(): void
+    {
+        $account = $this->activeAccount();
+
+        $this->postJson('/api/v1/organization/auth/password-reset/confirm', [
+            'email' => $account->email,
+            'token' => Password::broker('organization_dashboard')->createToken($account),
+            'password' => self::NEW_PASSWORD,
+            'password_confirmation' => self::NEW_PASSWORD,
+        ])->assertOk();
+    }
+
+    public function test_sending_both_a_code_and_a_token_is_rejected_without_using_an_attempt(): void
+    {
+        $account = $this->activeAccount();
+        $code = $this->issueCode($account);
+        $token = Password::broker('organization_dashboard')->createToken($account);
+
+        foreach ([$code, $this->wrongCodeFor($code)] as $sent) {
+            $this->postJson(self::CONFIRM, [
+                'email' => $account->email,
+                'code' => $sent,
+                'token' => $token,
+                'password' => self::NEW_PASSWORD,
+                'password_confirmation' => self::NEW_PASSWORD,
+            ])->assertUnprocessable()->assertJsonValidationErrors(['token']);
+        }
+
+        $this->assertSame(0, $this->codeRow($account)->failed_attempts);
+        $this->confirm($account->email, $code)->assertOk();
+    }
+
+    public function test_sending_neither_a_code_nor_a_token_is_rejected(): void
+    {
+        $this->postJson(self::CONFIRM, [
+            'email' => 'someone@example.com',
+            'password' => self::NEW_PASSWORD,
+            'password_confirmation' => self::NEW_PASSWORD,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['code', 'token']);
+    }
+
+    public function test_the_confirm_paths_share_one_limit(): void
+    {
+        $body = [
+            'email' => 'nobody@example.com',
+            'code' => '123456',
+            'password' => self::NEW_PASSWORD,
+            'password_confirmation' => self::NEW_PASSWORD,
+        ];
+
+        foreach (range(1, 5) as $ignored) {
+            $this->postJson(self::CONFIRM, $body)->assertUnprocessable();
+            $this->postJson('/api/v1/organization/auth/password-reset/confirm', $body)->assertUnprocessable();
+        }
+
+        $this->postJson(self::CONFIRM, $body)->assertTooManyRequests();
+        $this->postJson('/api/v1/organization/auth/password-reset/confirm', $body)->assertTooManyRequests();
     }
 
     // --- Mailer guard ---
@@ -812,7 +880,7 @@ class OrganizationDashboardResetCodeTest extends TestCase
         $this->assertNotNull($this->codeRow($account));
     }
 
-    public function test_the_guard_covers_codes_only_and_setup_and_link_emails_still_send(): void
+    public function test_the_guard_covers_codes_only_and_setup_emails_still_send(): void
     {
         $this->app['env'] = 'production';
         config(['mail.default' => 'log', 'organization.dashboard.reset_code_allow_log_mailer' => false]);
@@ -820,10 +888,10 @@ class OrganizationDashboardResetCodeTest extends TestCase
         $active = $this->activeAccount();
 
         $this->requestCode($pending->email)->assertOk();
-        $this->postJson('/api/v1/organization/auth/forgot-password', ['email' => $active->email])->assertOk();
+        $this->requestCode($active->email)->assertOk();
 
         Mail::assertSent(OrganizationDashboardPasswordMail::class, fn ($mail) => $mail->hasTo($pending->email) && $mail->isSetup);
-        Mail::assertSent(OrganizationDashboardPasswordMail::class, fn ($mail) => $mail->hasTo($active->email) && ! $mail->isSetup);
+        Mail::assertSentCount(1);
         Mail::assertNotSent(OrganizationDashboardResetCodeMail::class);
     }
 
