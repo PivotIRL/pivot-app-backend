@@ -51,6 +51,7 @@ Route::prefix('organization/auth')
         Route::post('login', 'login')->middleware('throttle:organization-dashboard-login')->name('login');
 
         Route::post('forgot-password', 'requestResetCode')->middleware('throttle:organization-dashboard-reset-code-request')->name('forgot-password');
+        Route::post('verify-otp', 'verifyOtp')->middleware('throttle:organization-dashboard-reset-code-confirm')->name('verify-otp');
         Route::post('reset-password', 'resetPassword')->middleware('throttle:organization-dashboard-reset-code-confirm')->name('reset-password');
 
         // Aliases of the two routes above. The limiters are shared, so switching paths gives no extra attempts.

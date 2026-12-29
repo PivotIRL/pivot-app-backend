@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Organization\Http\Requests\OrganizationDashboardLoginRequest;
 use App\Organization\Http\Requests\RequestOrganizationDashboardResetCodeRequest;
 use App\Organization\Http\Requests\ResetOrganizationDashboardPasswordRequest;
+use App\Organization\Http\Requests\VerifyOrganizationDashboardOtpRequest;
 use App\Organization\Http\Resources\OrganizationDashboardLoginResource;
 use App\Organization\Services\OrganizationDashboardAuthService;
 use App\Organization\Services\OrganizationDashboardPasswordService;
@@ -47,14 +48,23 @@ class OrganizationDashboardAuthController extends Controller
         ]);
     }
 
-    // The request guarantees exactly one of code and token.
+    public function verifyOtp(VerifyOrganizationDashboardOtpRequest $request): JsonResponse
+    {
+        $resetToken = $this->resetCodes->verify($request->validated('email'), $request->validated('otp'));
+
+        return response()->json(['message' => 'OTP verified successfully.', 'reset_token' => $resetToken]);
+    }
+
+    // The request guarantees exactly one of reset_token, code and token.
     public function resetPassword(ResetOrganizationDashboardPasswordRequest $request): JsonResponse
     {
         $email = $request->validated('email');
         $password = $request->validated('password');
         $code = $request->validated('code');
 
-        if ($code !== null) {
+        if ($request->validated('reset_token') !== null) {
+            $this->resetCodes->resetWithToken($email, $request->validated('reset_token'), $password);
+        } elseif ($code !== null) {
             $this->resetCodes->confirm($email, $code, $password);
         } else {
             $this->passwords->resetPassword($email, $request->validated('token'), $password);

@@ -786,6 +786,83 @@ class OrganizationDashboardResetCodeTest extends TestCase
         $this->postJson('/api/v1/organization/auth/password-reset/confirm', $body)->assertTooManyRequests();
     }
 
+    // --- Verify first, then set the password (as in the mobile app) ---
+
+    private function verifyOtp(string $email, string $otp): TestResponse
+    {
+        return $this->postJson('/api/v1/organization/auth/verify-otp', ['email' => $email, 'otp' => $otp]);
+    }
+
+    private function resetWithToken(string $email, string $resetToken): TestResponse
+    {
+        return $this->postJson(self::CONFIRM, [
+            'email' => $email,
+            'reset_token' => $resetToken,
+            'password' => self::NEW_PASSWORD,
+            'password_confirmation' => self::NEW_PASSWORD,
+        ]);
+    }
+
+    public function test_a_verified_code_gives_a_single_use_reset_token(): void
+    {
+        $account = $this->activeAccount();
+        $code = $this->issueCode($account);
+
+        $resetToken = $this->verifyOtp($account->email, $code)->assertOk()->json('reset_token');
+
+        $this->assertNotSame($resetToken, $this->codeRow($account)->code_hash);
+        $this->assertGenericFailure($this->confirm($account->email, $code));
+        $this->resetWithToken($account->email, $resetToken)->assertOk()->assertExactJson(['message' => self::CONFIRM_OK]);
+        $this->assertTrue(Hash::check(self::NEW_PASSWORD, $account->fresh()->password));
+        $this->assertGenericFailure($this->resetWithToken($account->email, $resetToken));
+    }
+
+    public function test_wrong_codes_at_verify_lock_the_code(): void
+    {
+        $account = $this->activeAccount();
+        $code = $this->issueCode($account);
+
+        foreach (range(1, 5) as $ignored) {
+            $this->assertGenericFailure($this->verifyOtp($account->email, $this->wrongCodeFor($code)));
+        }
+
+        $this->assertNull($this->codeRow($account));
+        $this->assertGenericFailure($this->verifyOtp($account->email, $code));
+    }
+
+    public function test_a_wrong_reset_token_does_not_cancel_the_real_one(): void
+    {
+        $account = $this->activeAccount();
+        $resetToken = $this->verifyOtp($account->email, $this->issueCode($account))->json('reset_token');
+
+        foreach (range(1, 6) as $ignored) {
+            $this->assertGenericFailure($this->resetWithToken($account->email, 'not-the-token'));
+        }
+
+        $this->resetWithToken($account->email, $resetToken)->assertOk();
+    }
+
+    public function test_a_reset_token_expires_after_fifteen_minutes(): void
+    {
+        $account = $this->activeAccount();
+        $resetToken = $this->verifyOtp($account->email, $this->issueCode($account))->json('reset_token');
+
+        $this->travel(16)->minutes();
+
+        $this->assertGenericFailure($this->resetWithToken($account->email, $resetToken));
+    }
+
+    public function test_a_reset_token_cannot_be_sent_with_a_code(): void
+    {
+        $this->postJson(self::CONFIRM, [
+            'email' => 'someone@example.com',
+            'reset_token' => 'anything',
+            'code' => '123456',
+            'password' => self::NEW_PASSWORD,
+            'password_confirmation' => self::NEW_PASSWORD,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['code']);
+    }
+
     // --- Mailer guard ---
 
     public static function unsafeMailers(): array

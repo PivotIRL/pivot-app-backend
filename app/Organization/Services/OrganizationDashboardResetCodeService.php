@@ -13,6 +13,7 @@ use App\Organization\Repositories\Contracts\OrganizationDashboardAccountReposito
 use App\Organization\Repositories\Contracts\OrganizationDashboardResetCodeRepositoryInterface;
 use App\Organization\Support\ResetCodeMailGuard;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -40,6 +41,9 @@ use function Illuminate\Support\defer;
  */
 class OrganizationDashboardResetCodeService
 {
+    // Lifetime of the reset_token returned by verify(), the same as the mobile app's.
+    private const RESET_TOKEN_TTL_MINUTES = 15;
+
     // Both link brokers share one table keyed by email, so deleting through either clears both.
     private const LINK_BROKER = 'organization_dashboard';
 
@@ -149,7 +153,13 @@ class OrganizationDashboardResetCodeService
      */
     public function confirm(string $email, #[SensitiveParameter] string $code, #[SensitiveParameter] string $password): void
     {
-        if (! $this->attemptConfirm($email, $code, $password)) {
+        $done = $this->redeem($email, $code, true, function (OrganizationDashboardAccount $account, OrganizationDashboardResetCode $row) use ($password) {
+            $this->applyPassword($account, $row, $password);
+
+            return true;
+        });
+
+        if ($done === null) {
             throw OrganizationDashboardAuthException::invalidResetCode();
         }
     }
@@ -188,66 +198,119 @@ class OrganizationDashboardResetCodeService
     }
 
     /**
-     * The transaction returns a result instead of throwing, so a counted wrong attempt is committed.
+     * Optional first step before the password is chosen, as in the mobile app. The right code is used up and
+     * swapped for a single-use reset_token, held as a hash in the same row, so a new code or a password set
+     * by link cancels it.
+     *
+     * @return string The plain reset_token. It is never stored.
+     *
+     * @throws OrganizationDashboardAuthException
      */
-    private function attemptConfirm(string $email, #[SensitiveParameter] string $code, #[SensitiveParameter] string $password): bool
+    public function verify(string $email, #[SensitiveParameter] string $code): string
+    {
+        $resetToken = $this->redeem($email, $code, true, function (OrganizationDashboardAccount $account, OrganizationDashboardResetCode $row) {
+            $resetToken = Str::random(64);
+
+            // created_at is kept, so verifying does not restart the resend cooldown.
+            $this->codes->replace(
+                $account->id,
+                OrganizationDashboardResetCode::hashFor($account->id, $resetToken),
+                now()->addMinutes(self::RESET_TOKEN_TTL_MINUTES),
+                $row->created_at,
+            );
+
+            return $resetToken;
+        });
+
+        return $resetToken ?? throw OrganizationDashboardAuthException::invalidResetCode();
+    }
+
+    /**
+     * Sets the password with the reset_token from verify(). A wrong reset_token is not counted as an attempt:
+     * it cannot be guessed, and counting it would let anyone cancel a real one.
+     *
+     * @throws OrganizationDashboardAuthException
+     */
+    public function resetWithToken(string $email, #[SensitiveParameter] string $resetToken, #[SensitiveParameter] string $password): void
+    {
+        $done = $this->redeem($email, $resetToken, false, function (OrganizationDashboardAccount $account, OrganizationDashboardResetCode $row) use ($password) {
+            $this->applyPassword($account, $row, $password);
+
+            return true;
+        });
+
+        if ($done === null) {
+            throw OrganizationDashboardAuthException::invalidResetCode();
+        }
+    }
+
+    /**
+     * Runs $onMatch while the account and code rows are locked, if the secret matches the stored hash.
+     * Returns null otherwise. The transaction returns instead of throwing, so a counted wrong attempt is committed.
+     */
+    private function redeem(string $email, #[SensitiveParameter] string $secret, bool $countWrong, Closure $onMatch): mixed
     {
         $account = $this->accounts->findByEmail($email);
 
         if (! $account) {
-            $this->spendComparableTime($code);
+            $this->spendComparableTime($secret);
 
-            return false;
+            return null;
         }
 
-        return DB::transaction(function () use ($account, $code, $password) {
+        return DB::transaction(function () use ($account, $secret, $countWrong, $onMatch) {
             $locked = $this->codes->lockAccount($account->id);
 
             if ($locked === null
                 || $locked->isDisabled()
                 || (! $locked->hasPassword() && ! $this->setsFirstPasswordWithCode($locked))) {
-                $this->spendComparableTime($code);
+                $this->spendComparableTime($secret);
 
-                return false;
+                return null;
             }
 
             $row = $this->codes->findForAccount($locked->id);
 
             if ($row === null) {
-                $this->spendComparableTime($code);
+                $this->spendComparableTime($secret);
 
-                return false;
+                return null;
             }
 
             if ($row->isExpired()) {
                 $this->codes->delete($row);
 
-                return false;
+                return null;
             }
 
-            if (! hash_equals($row->code_hash, OrganizationDashboardResetCode::hashFor($locked->id, $code))) {
-                $this->recordWrongCode($locked, $row);
+            if (! hash_equals($row->code_hash, OrganizationDashboardResetCode::hashFor($locked->id, $secret))) {
+                if ($countWrong) {
+                    $this->recordWrongCode($locked, $row);
+                }
 
-                return false;
+                return null;
             }
 
-            $firstPassword = ! $locked->hasPassword();
-
-            $this->accounts->setPassword($locked, $password);
-            $this->accounts->revokeTokens($locked);
-            $this->codes->delete($row);
-            $this->clearLinkTokens($locked);
-
-            // A member's first password is a setup, recorded as the setup link records it.
-            $this->audit->record(
-                action: $firstPassword ? AuditAction::DASHBOARD_PASSWORD_SET : AuditAction::DASHBOARD_PASSWORD_RESET,
-                target: $locked,
-                metadata: ['method' => 'code'],
-                actor: $locked->user,
-            );
-
-            return true;
+            return $onMatch($locked, $row);
         });
+    }
+
+    private function applyPassword(OrganizationDashboardAccount $account, OrganizationDashboardResetCode $row, #[SensitiveParameter] string $password): void
+    {
+        $firstPassword = ! $account->hasPassword();
+
+        $this->accounts->setPassword($account, $password);
+        $this->accounts->revokeTokens($account);
+        $this->codes->delete($row);
+        $this->clearLinkTokens($account);
+
+        // A member's first password is a setup, recorded as the setup link records it.
+        $this->audit->record(
+            action: $firstPassword ? AuditAction::DASHBOARD_PASSWORD_SET : AuditAction::DASHBOARD_PASSWORD_RESET,
+            target: $account,
+            metadata: ['method' => 'code'],
+            actor: $account->user,
+        );
     }
 
     private function recordWrongCode(OrganizationDashboardAccount $account, OrganizationDashboardResetCode $row): void
